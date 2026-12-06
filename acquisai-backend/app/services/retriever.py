@@ -19,21 +19,20 @@ def retrieve_context(question: str, n_results: int = 5):
     results = collection.query(
         query_embeddings=[question_embedding],
         n_results=n_results,
-        include=["documents", "metadatas"]
+        include=["documents", "metadatas"],
     )
 
     chunks = []
 
-    for document, metadata in zip(
-        results["documents"][0],
-        results["metadatas"][0]
-    ):
-        chunks.append({
-            "text": document,
-            "source": metadata.get("source", "unknown"),
-            "file_name": metadata.get("file_name", "unknown"),
-            "page_number": metadata.get("page_number", "unknown"),
-            "chunk_index": metadata.get("chunk_index", "unknown"),
-        })
+    for document, metadata in zip(results["documents"][0], results["metadatas"][0]):
+        chunks.append(
+            {
+                "text": document,
+                "source": metadata.get("source", "unknown"),
+                "file_name": metadata.get("file_name", "unknown"),
+                "page_number": metadata.get("page_number", "unknown"),
+                "chunk_index": metadata.get("chunk_index", "unknown"),
+            }
+        )
 
     return chunks
