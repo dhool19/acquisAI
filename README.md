@@ -14,10 +14,6 @@ Users can ask questions through a React frontend, while the FastAPI backend retr
 * Semantic document search using embeddings
 * AI-generated contextual answers
 * Source citations with page references
-* FastAPI backend
-* React + Vite frontend
-* ChromaDB vector database integration
-* Retrieval-Augmented Generation (RAG) workflow
 
 ---
 
@@ -77,94 +73,46 @@ The query pipeline runs for every user question.
 
 ---
 
-# Backend Setup
+# Project Setup
 
-## 1. Navigate to Backend Folder
+1. Navigate to backend ```acquisai-backend``` and create and activate a Python virtual environment.
 
-```bash
-cd acquisai-backend
-```
-
-## 2. Create Virtual Environment
-
-```bash
-python -m venv venv
-```
-
-## 3. Activate Virtual Environment
-
-### Windows
-
-```bash
-venv\Scripts\activate
-```
-
-### macOS / Linux
-
-```bash
-source venv/bin/activate
-```
-
-## 4. Install Dependencies
+2. Install dependencies:
 
 ```bash
 pip install -r requirements.txt
 ```
 
-## 5. Configure Environment Variables
+3. Copy ```.env.example``` to ```.env``` in the backend directory and add your OpenAI API key.
 
-Create a `.env` file inside the backend folder:
+## Run the backend
 
-```env
-OPENAI_API_KEY=your_openai_api_key
+1. Ingest the data by running the following command:
+
+```bash
+python ingest.py
 ```
 
-## 6. Run Backend Server
+2. Run Backend Server. The backend will run at ```http://localhost:8000```
 
 ```bash
 uvicorn app.main:app --reload
 ```
 
-Backend will run at:
+# Run the frontend
 
-```bash
-http://localhost:8000
-```
-
----
-
-# Frontend Setup
-
-## 1. Navigate to Frontend Folder
-
-```bash
-cd acquisai-frontend
-```
-
-## 2. Install Dependencies
+1. Navigate to frontend directory ```acquisai-frontend``` and install dependencies:
 
 ```bash
 npm install
 ```
 
-## 3. Configure Environment Variables
+2. Copy ```.env.example``` to ```.env``` in the frontend directory and add the backend URL.
 
-Create a `.env` file inside the frontend folder:
-
-```env
-VITE_API_URL=http://localhost:8000
-```
-
-## 4. Start Frontend
+3. Start Frontend. Frontend will run at ```http://localhost:5173```.
 
 ```bash
 npm run dev
-```
-
-Frontend will run at:
-
-```bash
-http://localhost:5173
 ```
 
 ---
