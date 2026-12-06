@@ -1,9 +1,10 @@
-from typing import Dict, List, Set
-
+import re
+from typing import List
 from fastapi import APIRouter
 from pydantic import BaseModel, Field
 
 from app.core.prompts import build_rag_prompt
+from app.core.config import RETRIEVAL_TOP_K
 from app.services.openai_service import generate_answer
 from app.services.retriever import retrieve_context
 
@@ -77,6 +78,7 @@ def get_page_numbers(
 
 def format_sources(
     chunks: List[dict],
+    answer: str,
 ) -> List[dict]:
     """
     Group retrieved chunks by filename and combine
@@ -86,32 +88,24 @@ def format_sources(
     current frontend.
     """
 
-    grouped_sources: Dict[str, Set[int]] = {}
+    cited_numbers = dict.fromkeys(re.findall(r"\[S([1-9]\d*)\]", answer))
+    sources = []
 
-    for chunk in chunks:
-        file_name = chunk.get(
-            "file_name",
-            "unknown",
-        )
+    for number in cited_numbers:
+        index = int(number) - 1
+        if index >= len(chunks):
+            continue
 
-        if file_name not in grouped_sources:
-            grouped_sources[file_name] = set()
-
-        pages = get_page_numbers(chunk)
-
-        grouped_sources[file_name].update(pages)
-
-    formatted_sources = []
-
-    for file_name, pages in grouped_sources.items():
-        formatted_sources.append(
+        chunk = chunks[index]
+        sources.append(
             {
-                "file_name": file_name,
-                "pages": sorted(pages),
+                "source_id": f"S{number}",
+                "file_name": chunk.get("file_name", "unknown"),
+                "pages": get_page_numbers(chunk),
             }
         )
 
-    return formatted_sources
+    return sources
 
 
 def format_chunk_for_prompt(
@@ -223,7 +217,7 @@ def ask_question(
 
     retrieved_chunks = retrieve_context(
         question=question,
-        n_results=5,
+        n_results=RETRIEVAL_TOP_K,
     )
 
     if not retrieved_chunks:
@@ -245,7 +239,7 @@ def ask_question(
 
     answer = generate_answer(prompt)
 
-    sources = format_sources(retrieved_chunks)
+    sources = format_sources(retrieved_chunks, answer)
 
     return {
         "question": question,

@@ -80,10 +80,19 @@ function App() {
               {msg.sources && msg.sources.length > 0 && (
                 <div className="sources">
                   {msg.sources.map((s, i) => (
-                    <div key={i} className="source-card">
-                      <div className="file">{s.file_name}</div>
+                    <div key={s.source_id ?? i} className="source-card">
+                      <div className="file">
+                        {s.source_id && <strong>[{s.source_id}] </strong>}
+                        {s.file_name}
+                      </div>
                       <div className="pages">
-                        Pages: {s.pages.join(", ")}
+                        {Array.isArray(s.pages) && s.pages.length > 0 ? (
+                          <>
+                            {s.pages.length === 1 ? "PDF page" : "PDF pages"}: {s.pages.join(", ")}
+                          </>
+                        ) : (
+                          "No page info"
+                        )}
                       </div>
                     </div>
                   ))}

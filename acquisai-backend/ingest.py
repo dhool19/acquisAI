@@ -1,4 +1,5 @@
 import os
+import re
 import chromadb
 import pdfplumber
 from sentence_transformers import SentenceTransformer
@@ -11,38 +12,34 @@ from app.core.config import (
 )
 
 model = SentenceTransformer(EMBEDDING_MODEL_NAME)
-
 client = chromadb.PersistentClient(path=CHROMA_DB_PATH)
-collection = client.get_or_create_collection(name=COLLECTION_NAME)
+
+try:
+    client.delete_collection(name=COLLECTION_NAME)
+    print(f"Deleted existing collection: {COLLECTION_NAME}")
+except Exception:
+    pass
+
+collection = client.create_collection(name=COLLECTION_NAME)
 
 
 def clean_text(text: str) -> str:
     clean_lines = []
-
     for line in text.split("\n"):
         line = line.strip()
-
         if not line:
             continue
-
-        if "OJ L" in line:
+        if "OJ L" in line or "Special edition" in line:
             continue
-
-        if "Special edition" in line:
-            continue
-
         clean_lines.append(line)
-
     return "\n\n".join(clean_lines)
 
 
 def load_pdf_pages(path: str):
     pages = []
-
     with pdfplumber.open(path) as pdf:
         for page_number, page in enumerate(pdf.pages, start=1):
             page_text = page.extract_text()
-
             if page_text and page_text.strip():
                 pages.append(
                     {
@@ -50,32 +47,25 @@ def load_pdf_pages(path: str):
                         "text": page_text.strip(),
                     }
                 )
-
     return pages
 
 
-def chunk_text(text: str, chunk_size: int = 700):
-    paragraphs = text.split("\n\n")
+def chunk_text(text: str, chunk_size: int = 3500):
+    article_splits = re.split(r"(?=\nArticle \d+|\nArticle \d+\(|^Article \d+)", text)
     chunks = []
     current_chunk = ""
-
-    for paragraph in paragraphs:
-        paragraph = paragraph.strip()
-
-        if not paragraph:
+    for section in article_splits:
+        section = section.strip()
+        if not section:
             continue
-
-        if len(current_chunk) + len(paragraph) <= chunk_size:
-            current_chunk += "\n\n" + paragraph
+        if len(current_chunk) + len(section) <= chunk_size:
+            current_chunk += "\n\n" + section
         else:
             if current_chunk.strip():
                 chunks.append(current_chunk.strip())
-
-            current_chunk = paragraph
-
+            current_chunk = section
     if current_chunk.strip():
         chunks.append(current_chunk.strip())
-
     return chunks
 
 
@@ -92,7 +82,6 @@ def ingest():
         raise FileNotFoundError(f"{DATA_PATH} folder not found")
 
     pdf_files = get_pdf_files(DATA_PATH)
-
     if not pdf_files:
         raise FileNotFoundError("No PDF files found in data folder")
 
@@ -100,46 +89,73 @@ def ingest():
 
     for pdf_path in pdf_files:
         print(f"Reading {pdf_path}...")
-
         pages = load_pdf_pages(pdf_path)
-
         if not pages:
-            print(f"Skipped {pdf_path}, no text extracted")
             continue
 
         file_name = os.path.basename(pdf_path)
+
+        if "Main Text" in file_name:
+            prefix = "TEU"
+        elif "Protocols" in file_name:
+            prefix = "Protocol"
+        elif "Declarations" in file_name:
+            prefix = "Declaration"
+        else:
+            prefix = "Annex"
+
         file_chunk_count = 0
+        full_text = ""
+        page_map = []
 
         for page in pages:
-            page_number = page["page_number"]
-
-            text = clean_text(page["text"])
-
-            if not text:
-                continue
-
-            chunks = chunk_text(text)
-
-            for chunk_index, chunk in enumerate(chunks):
-                embedding = model.encode(chunk).tolist()
-
-                chunk_id = f"{file_name}_page_{page_number}_chunk_{chunk_index}"
-
-                collection.upsert(
-                    ids=[chunk_id],
-                    documents=[chunk],
-                    embeddings=[embedding],
-                    metadatas=[
-                        {
-                            "source": pdf_path,
-                            "file_name": file_name,
-                            "page_number": page_number,
-                            "chunk_index": chunk_index,
-                        }
-                    ],
+            cleaned = clean_text(page["text"])
+            if cleaned:
+                start_idx = len(full_text)
+                full_text += cleaned + "\n\n"
+                end_idx = len(full_text)
+                page_map.append(
+                    {
+                        "page_number": page["page_number"],
+                        "start": start_idx,
+                        "end": end_idx,
+                    }
                 )
 
-            file_chunk_count += len(chunks)
+        chunks = chunk_text(full_text, chunk_size=3500)
+
+        for chunk_index, chunk in enumerate(chunks):
+            embedding = model.encode(chunk).tolist()
+            chunk_start = full_text.find(chunk)
+            page_number = "unknown"
+            for pm in page_map:
+                if pm["start"] <= chunk_start < pm["end"]:
+                    page_number = pm["page_number"]
+                    break
+
+            article_matches = re.findall(r"Article\s+(\d+)", chunk)
+            if article_matches:
+                primary_article = article_matches[0]
+                provision_id = f"{prefix}:{primary_article}"
+            else:
+                provision_id = f"{prefix}:General"
+
+            chunk_id = f"{file_name}_chunk_{chunk_index}"
+            collection.upsert(
+                ids=[chunk_id],
+                documents=[chunk],
+                embeddings=[embedding],
+                metadatas=[
+                    {
+                        "source": pdf_path,
+                        "file_name": file_name,
+                        "page_number": page_number,
+                        "chunk_index": chunk_index,
+                        "provision_id": provision_id,
+                    }
+                ],
+            )
+            file_chunk_count += 1
 
         total_chunks += file_chunk_count
         print(f"Ingested {file_chunk_count} chunks from {file_name}")
