@@ -9,6 +9,7 @@ from app.core.config import (
     CHROMA_DB_PATH,
     COLLECTION_NAME,
     EMBEDDING_MODEL_NAME,
+    CHUNK_SIZE,
 )
 
 model = SentenceTransformer(EMBEDDING_MODEL_NAME)
@@ -50,7 +51,7 @@ def load_pdf_pages(path: str):
     return pages
 
 
-def chunk_text(text: str, chunk_size: int = 3500):
+def chunk_text(text: str, chunk_size: int = CHUNK_SIZE):
     article_splits = re.split(r"(?=\nArticle \d+|\nArticle \d+\(|^Article \d+)", text)
     chunks = []
     current_chunk = ""
@@ -122,7 +123,7 @@ def ingest():
                     }
                 )
 
-        chunks = chunk_text(full_text, chunk_size=3500)
+        chunks = chunk_text(full_text, chunk_size=CHUNK_SIZE)
 
         for chunk_index, chunk in enumerate(chunks):
             embedding = model.encode(chunk).tolist()

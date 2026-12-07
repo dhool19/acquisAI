@@ -21,17 +21,11 @@ Users can ask questions through a React frontend, while the FastAPI backend retr
 
 ## Backend
 
-* FastAPI
-* ChromaDB
-* Sentence Transformers
-* OpenAI API
-* pdfplumber
+FastAPI, ChromaDB, Sentence Transformers, OpenAI API, pdfplumber
 
 ## Frontend
 
-* React
-* Vite
-* CSS
+React, Vite, CSS
 
 ## CI/CD
 This project uses Jenkins for Continuous Integration and Continuous Deployment (CI/CD).
@@ -56,8 +50,6 @@ The indexing pipeline runs once when documents are uploaded.
 4. Store embeddings inside ChromaDB
 5. Build semantic search index
 
----
-
 ## 2. Query Pipeline
 
 The query pipeline runs for every user question.
@@ -70,8 +62,6 @@ The query pipeline runs for every user question.
 4. Retrieved chunks are added into the prompt
 5. OpenAI generates the grounded response
 6. Sources and citations are returned
-
----
 
 # Project Setup
 
@@ -168,43 +158,27 @@ POST /ask
 
 ---
 
-# 🔍 How Retrieval Works
+# How Retrieval Works
 
 ## Step 1: Document Processing
 
-PDF files are processed using `pdfplumber` to extract raw text.
+The ingestion script uses `pdfplumber` to extract text from each PDF page. It skips pages without extractable text and removes blank lines and Official Journal reference lines. The cleaned pages are then concatenated into a single text string for each document. The script records the character offsets of each page so it can associate a chunk with the PDF page on which it begins.
 
 ## Step 2: Text Chunking
 
-Large documents are divided into smaller chunks for efficient retrieval.
+The system identifies candidate split points using article headings. It groups consecutive sections into chunks with a target size of approximately 3,500 characters. A section that exceeds this target remains intact. Chunks can therefore contain multiple articles or span multiple pages. The chunking process uses no sliding-window overlap.
 
-## Step 3: Embedding Generation
+## Step 3: Embedding Generation and Vector Storage
 
-Each chunk is converted into vector embeddings using Sentence Transformers. Chunking is important because large legal documents are too long to search or send directly to an LLM. By splitting the document into smaller parts, the system can retrieve only the most relevant sections for a user question.
-
-### Chunking Process
-
-1. The PDF text is extracted page by page.
-2. The extracted text is cleaned by removing extra spaces, line breaks, and empty content.
-3. The text is divided into smaller chunks.
-4. Each chunk keeps metadata such as:
-   - Source file name
-   - Page number
-   - Chunk ID
-
-## Step 4: Vector Storage
-
-Embeddings are stored inside ChromaDB.
+Each chunk is converted into vector embeddings using Sentence Transformers. The system stores each embedding in a persistent ChromaDB collection along with the original chunk text and its metadata. Each record includes a unique chunk identifier, the source filename and path, the starting PDF page when it can be located, the chunk index, and a provision identifier.
 
 ## Step 5: Semantic Retrieval
 
-User query embeddings are compared against stored vectors.
+The system embeds the question using the same model used for document chunks. ChromaDB retrieves similar passages, applying a document and article-text filter when an article number is specified. If the filtered search finds no matches, the system broadens the search.
 
 ## Step 6: Response Generation
 
-Relevant chunks are injected into the prompt before sending to OpenAI.
-
----
+The language model uses the retrieved passages to generate an answer with citations such as `[S1]` and `[S2]`. The API maps each cited reference to its PDF filename and available page number.
 
 # Sample Questions for Testing
 
@@ -222,8 +196,6 @@ What is stated about human dignity in the treaty?
 Explain proportionality in the EU context.
 
 ```
-
----
 
 # License
 
