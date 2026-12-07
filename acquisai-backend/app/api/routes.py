@@ -76,6 +76,35 @@ def get_page_numbers(
     return []
 
 
+import re
+
+
+def normalize_citations(answer: str, chunks: list[dict]) -> str:
+    """
+    Normalize citation groups in an answer string into individual bracketed references.
+
+    Groups such as "[S1; S2, p. 3]" are split into "[S1][S2]". Citation IDs are
+    validated against the available chunks, duplicate IDs within a group are
+    removed, and any group containing an unknown or malformed ID is left as-is.
+    """
+    valid_ids = {f"S{i}" for i in range(1, len(chunks) + 1)}
+
+    def replace_group(match: re.Match) -> str:
+        parts = match.group(1).split(";")
+        source_ids = []
+
+        for part in parts:
+            citation = re.fullmatch(r"(S[1-9]\d*)(?:,\s*.+)?", part.strip())
+            if citation is None or citation.group(1) not in valid_ids:
+                return match.group(0)
+
+            source_ids.append(citation.group(1))
+
+        return "".join(f"[{source_id}]" for source_id in dict.fromkeys(source_ids))
+
+    return re.sub(r"\[(S[1-9]\d*[^\[\]\n]*)\]", replace_group, answer)
+
+
 def format_sources(
     chunks: List[dict],
     answer: str,
@@ -238,7 +267,7 @@ def ask_question(
     )
 
     answer = generate_answer(prompt)
-
+    answer = normalize_citations(answer, retrieved_chunks)
     sources = format_sources(retrieved_chunks, answer)
 
     return {
