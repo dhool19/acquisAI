@@ -3,7 +3,7 @@ from typing import List
 from fastapi import APIRouter
 from pydantic import BaseModel, Field
 
-from app.core.prompts import build_rag_prompt
+from app.core.prompts import build_rag_prompt, build_review_prompt
 from app.core.config import RETRIEVAL_TOP_K
 from app.services.openai_service import generate_answer
 from app.services.retriever import retrieve_context
@@ -265,8 +265,15 @@ def ask_question(
         context=context_text,
         question=question,
     )
+    draft = generate_answer(prompt)
 
-    answer = generate_answer(prompt)
+    review_prompt = build_review_prompt(
+        context=context_text,
+        question=question,
+        draft=draft,
+    )
+    answer = generate_answer(review_prompt)
+
     answer = normalize_citations(answer, retrieved_chunks)
     sources = format_sources(retrieved_chunks, answer)
 

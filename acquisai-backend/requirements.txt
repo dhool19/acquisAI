@@ -5,3 +5,4 @@ chromadb
 sentence-transformers
 openai
 pdfplumber
+rank-bm25

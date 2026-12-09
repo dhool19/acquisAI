@@ -25,6 +25,10 @@ collection = client.create_collection(name=COLLECTION_NAME)
 
 
 def clean_text(text: str) -> str:
+    """Clean EU legal text: strip lines, drop blanks, remove "OJ L" and
+    "Special edition" boilerplate lines, and join the rest as paragraphs
+    separated by blank lines."""
+
     clean_lines = []
     for line in text.split("\n"):
         line = line.strip()
@@ -37,6 +41,12 @@ def clean_text(text: str) -> str:
 
 
 def load_pdf_pages(path: str):
+    """Extract text from each page of a PDF, skipping blank/empty pages.
+
+    Returns a list of {"page_number": int, "text": str} dicts, with
+    1-based page numbers and stripped page text.
+    """
+
     pages = []
     with pdfplumber.open(path) as pdf:
         for page_number, page in enumerate(pdf.pages, start=1):
@@ -52,6 +62,10 @@ def load_pdf_pages(path: str):
 
 
 def chunk_text(text: str, chunk_size: int = CHUNK_SIZE):
+    """Split legal text into chunks of ~chunk_size chars, breaking on
+    "Article N" boundaries so articles stay intact where possible.
+    Returns a list of chunk strings."""
+
     article_splits = re.split(r"(?=\nArticle \d+|\nArticle \d+\(|^Article \d+)", text)
     chunks = []
     current_chunk = ""
@@ -71,6 +85,9 @@ def chunk_text(text: str, chunk_size: int = CHUNK_SIZE):
 
 
 def get_pdf_files(data_dir: str):
+    """Return full paths of all .pdf files in data_dir,
+    non-recursively."""
+
     return [
         os.path.join(data_dir, file)
         for file in os.listdir(data_dir)
@@ -79,6 +96,14 @@ def get_pdf_files(data_dir: str):
 
 
 def ingest():
+    """Ingest all PDFs in DATA_PATH into the vector collection.
+
+    For each PDF: extract pages, clean text, concatenate with a page-offset
+    map, chunk on article boundaries, embed each chunk, and upsert into
+    `collection` with metadata (source, file_name, page_number,
+    chunk_index, provision_id).
+    """
+
     if not os.path.exists(DATA_PATH):
         raise FileNotFoundError(f"{DATA_PATH} folder not found")
 
