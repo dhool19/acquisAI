@@ -159,6 +159,38 @@ def _find_pages_for_articles(article_numbers, is_protocol):
     return found_pages
 
 
+def _query_protocol_articles(article_numbers, protocol_number, n_results):
+    records = collection.get(
+        where={
+            "$and": [
+                {"file_name": PROTOCOL_FILE},
+                {"protocol_number": protocol_number},
+            ]
+        },
+        include=["documents", "metadatas"],
+    )
+
+    documents = []
+    metadatas = []
+
+    for article_number in article_numbers:
+        heading = re.compile(
+            rf"^[ \t]*Article[ \t]+{re.escape(article_number)}[ \t]*$",
+            re.IGNORECASE | re.MULTILINE,
+        )
+
+        for document, metadata in zip(records["documents"], records["metadatas"]):
+            if heading.search(document):
+                documents.append(document)
+                metadatas.append(metadata)
+                break
+
+        if len(documents) >= n_results:
+            break
+
+    return {"documents": [documents], "metadatas": [metadatas]}
+
+
 def retrieve_context(question: str, n_results: int = RETRIEVAL_TOP_K):
     question_embedding = model.encode(question).tolist()
     is_protocol = "protocol" in question.lower()
@@ -172,7 +204,35 @@ def retrieve_context(question: str, n_results: int = RETRIEVAL_TOP_K):
         )
     )
 
-    if article_numbers:
+    protocol_match = re.search(
+        r"\bprotocol\s+(?:(?:no\.?|number)\s*)?(\d+)\b",
+        question,
+        re.IGNORECASE,
+    )
+
+    is_teu_equivalence_query = (
+        re.search(r"\btable\s+of\s+equivalences\b", question, re.IGNORECASE)
+        and re.search(r"\bTEU\b", question, re.IGNORECASE)
+        and not re.search(r"\bTFEU\b", question, re.IGNORECASE)
+    )
+    if is_teu_equivalence_query:
+        results = _query(
+            question_embedding,
+            n_results,
+            where={
+                "$and": [
+                    {"file_name": "EU Treaty – Annexes (Lists & Technical Data).pdf"},
+                    {"page_number": 1},
+                ]
+            },
+        )
+    elif article_numbers and protocol_match:
+        results = _query_protocol_articles(
+            article_numbers=article_numbers,
+            protocol_number=int(protocol_match.group(1)),
+            n_results=n_results,
+        )
+    elif article_numbers:
         print(f"RUNNING SMART FILTER FOR: {article_numbers}")
 
         target_pages = _find_pages_for_articles(article_numbers, is_protocol)

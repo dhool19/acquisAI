@@ -6,3 +6,4 @@ venv/
 .env.local
 .env.prod
 .dockerignore
+smoke_test.json

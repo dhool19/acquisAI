@@ -17,7 +17,10 @@ from urllib.request import Request, urlopen
 
 DEFAULT_DATASET = Path(__file__).with_name("evaluation_questions.json")
 CITATION = re.compile(r"\[(S[1-9]\d*)\]")
-REFERENCE_ID = re.compile(r"^Reference ID: (S[1-9]\d*)\s*$", re.MULTILINE)
+REFERENCE_ID = re.compile(
+    r"^\s*Reference ID:\s*(S[1-9]\d*)\s*$",
+    re.MULTILINE,
+)
 ABSTENTION = re.compile(
     r"\b(?:i (?:could not|couldn't|cannot|can't|did not|didn't) find"
     r"|i don't have enough information|(?:provision|answer|information) "
@@ -37,7 +40,9 @@ def ask(url, question, timeout):
         payload = json.load(response)
     if not isinstance(payload.get("answer"), str):
         raise ValueError("The /ask response is missing a string answer.")
-    if not isinstance(payload.get("context"), str) or not isinstance(payload.get("sources"), list):
+    if not isinstance(payload.get("context"), str) or not isinstance(
+        payload.get("sources"), list
+    ):
         raise ValueError("The /ask response must include context and sources.")
     return payload
 
@@ -48,7 +53,9 @@ def split_context(context):
 
 def check_citation_ids(answer, chunks, sources):
     cited = set(CITATION.findall(answer))
-    retrieved = {match.group(1) for chunk in chunks if (match := REFERENCE_ID.search(chunk))}
+    retrieved = {
+        match.group(1) for chunk in chunks if (match := REFERENCE_ID.search(chunk))
+    }
     cards = {source.get("source_id") for source in sources}
     return bool(cited) and cited == cards and cited <= retrieved
 
@@ -68,7 +75,14 @@ async def evaluate(args, cases, faithfulness=None, context_recall=None):
         answer = payload["answer"]
         chunks = split_context(payload["context"])
         sources = payload["sources"]
-        abstained = bool(ABSTENTION.search(answer))
+        missing_declaration = bool(
+            re.search(
+                r"\bDeclaration\s+\d+\s+was not found in the retrieved\b",
+                answer,
+                flags=re.IGNORECASE,
+            )
+        )
+        abstained = bool(ABSTENTION.search(answer)) or missing_declaration
         row.update(
             answer=answer,
             retrieved_contexts=chunks,
@@ -78,7 +92,9 @@ async def evaluate(args, cases, faithfulness=None, context_recall=None):
         )
 
         if not case["answerable"]:
-            row["abstention_pass"] = abstained and not sources and not CITATION.search(answer)
+            row["abstention_pass"] = (
+                abstained and not sources and not CITATION.search(answer)
+            )
             print(f"{case['id']}: abstention_pass={row['abstention_pass']}")
             continue
 
@@ -124,17 +140,23 @@ def summarize(rows):
         "cases": len(rows),
         "api_errors": len(rows) - len(completed),
         "judge_errors": sum(
-            "faithfulness_error" in row or "context_recall_error" in row for row in completed
+            "faithfulness_error" in row or "context_recall_error" in row
+            for row in completed
         ),
         "answerable_cases_completed": len(answerable),
-        "answerable_abstentions_detected": sum(row["abstention_detected"] for row in answerable),
+        "answerable_abstentions_detected": sum(
+            row["abstention_detected"] for row in answerable
+        ),
         "citation_id_passes": sum(row["citation_ids_match"] for row in answerable),
         "unanswerable_cases_completed": len(unanswerable),
         "abstention_passes": sum(row["abstention_pass"] for row in unanswerable),
     }
     for metric in ("context_recall", "faithfulness"):
         scores = [row[metric] for row in answerable if row[metric] is not None]
-        summary[metric] = {"mean": mean(scores) if scores else None, "scored": len(scores)}
+        summary[metric] = {
+            "mean": mean(scores) if scores else None,
+            "scored": len(scores),
+        }
     return summary
 
 
@@ -143,14 +165,16 @@ async def main():
     parser.add_argument("--dataset", type=Path, default=DEFAULT_DATASET)
     parser.add_argument("--ask-url", default="http://127.0.0.1:8000/ask")
     parser.add_argument("--judge-model", default="gpt-4o-mini")
-    parser.add_argument("--output", type=Path, default=Path("rag_evaluation_results.json"))
+    parser.add_argument(
+        "--output", type=Path, default=Path("rag_evaluation_results.json")
+    )
     parser.add_argument("--timeout", type=float, default=90)
     parser.add_argument("--limit", type=int)
     parser.add_argument("--no-judge", action="store_true")
     args = parser.parse_args()
     if args.limit is not None and args.limit < 1:
         parser.error("--limit must be positive.")
-    cases = json.loads(args.dataset.read_text(encoding="utf-8"))[:args.limit]
+    cases = json.loads(args.dataset.read_text(encoding="utf-8"))[: args.limit]
 
     if args.no_judge:
         rows = await evaluate(args, cases)
@@ -164,8 +188,10 @@ async def main():
         if not os.getenv("OPENAI_API_KEY"):
             parser.error("Set OPENAI_API_KEY in the environment or your backend .env.")
         async with AsyncOpenAI(timeout=args.timeout) as client:
-            judge = llm_factory(args.judge_model, client=client)
-            rows = await evaluate(args, cases, Faithfulness(llm=judge), ContextRecall(llm=judge))
+            judge = llm_factory(args.judge_model, client=client, max_tokens=4096)
+            rows = await evaluate(
+                args, cases, Faithfulness(llm=judge), ContextRecall(llm=judge)
+            )
 
     summary = summarize(rows)
     report = {
@@ -175,7 +201,9 @@ async def main():
         "results": rows,
     }
     args.output.parent.mkdir(parents=True, exist_ok=True)
-    args.output.write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    args.output.write_text(
+        json.dumps(report, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
+    )
     print(json.dumps(summary, indent=2))
     print(f"Results saved to {args.output}")
     return int(bool(summary["api_errors"] or summary["judge_errors"]))

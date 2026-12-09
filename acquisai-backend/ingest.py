@@ -10,6 +10,7 @@ from app.core.config import (
     COLLECTION_NAME,
     EMBEDDING_MODEL_NAME,
     CHUNK_SIZE,
+    PROTOCOL_FILE,
 )
 
 model = SentenceTransformer(EMBEDDING_MODEL_NAME)
@@ -22,6 +23,7 @@ except Exception:
     pass
 
 collection = client.create_collection(name=COLLECTION_NAME)
+PROTOCOL_HEADING = re.compile(r"(?im)^[ \t]*PROTOCOL\s*\(\s*No\.?\s*(\d+)\s*\)")
 
 
 def clean_text(text: str) -> str:
@@ -130,6 +132,8 @@ def ingest():
         else:
             prefix = "Annex"
 
+        current_protocol_number = None
+
         file_chunk_count = 0
         full_text = ""
         page_map = []
@@ -148,7 +152,17 @@ def ingest():
                     }
                 )
 
-        chunks = chunk_text(full_text, chunk_size=CHUNK_SIZE)
+        if file_name == PROTOCOL_FILE:
+            full_text_parts = re.split(
+                r"(?im)(?=^[ \t]*PROTOCOL\s*\(\s*No\.?\s*\d+\s*\))",
+                full_text,
+            )
+            chunks = []
+            for part in full_text_parts:
+                if part.strip():
+                    chunks.extend(chunk_text(part, chunk_size=CHUNK_SIZE))
+        else:
+            chunks = chunk_text(full_text, chunk_size=CHUNK_SIZE)
 
         for chunk_index, chunk in enumerate(chunks):
             embedding = model.encode(chunk).tolist()
@@ -166,20 +180,27 @@ def ingest():
             else:
                 provision_id = f"{prefix}:General"
 
+            metadata = {
+                "source": pdf_path,
+                "file_name": file_name,
+                "page_number": page_number,
+                "chunk_index": chunk_index,
+                "provision_id": provision_id,
+            }
+
+            if file_name == PROTOCOL_FILE:
+                heading = PROTOCOL_HEADING.search(chunk)
+                if heading:
+                    current_protocol_number = int(heading.group(1))
+                if current_protocol_number is not None:
+                    metadata["protocol_number"] = current_protocol_number
+
             chunk_id = f"{file_name}_chunk_{chunk_index}"
             collection.upsert(
                 ids=[chunk_id],
                 documents=[chunk],
                 embeddings=[embedding],
-                metadatas=[
-                    {
-                        "source": pdf_path,
-                        "file_name": file_name,
-                        "page_number": page_number,
-                        "chunk_index": chunk_index,
-                        "provision_id": provision_id,
-                    }
-                ],
+                metadatas=[metadata],
             )
             file_chunk_count += 1
 

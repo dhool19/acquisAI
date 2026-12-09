@@ -76,9 +76,6 @@ def get_page_numbers(
     return []
 
 
-import re
-
-
 def normalize_citations(answer: str, chunks: list[dict]) -> str:
     """
     Normalize citation groups in an answer string into individual bracketed references.
@@ -87,6 +84,21 @@ def normalize_citations(answer: str, chunks: list[dict]) -> str:
     validated against the available chunks, duplicate IDs within a group are
     removed, and any group containing an unknown or malformed ID is left as-is.
     """
+
+    answer = re.sub(
+        r"\(\s*Reference\s+ID\s*:\s*(S\d+)\s*\)",
+        lambda match: f"[{match.group(1).upper()}]",
+        answer,
+        flags=re.IGNORECASE,
+    )
+
+    answer = re.sub(
+        r",\s*Reference\s+ID\s*:\s*(S\d+)\s*\)",
+        lambda match: f") [{match.group(1).upper()}]",
+        answer,
+        flags=re.IGNORECASE,
+    )
+
     valid_ids = {f"S{i}" for i in range(1, len(chunks) + 1)}
 
     def replace_group(match: re.Match) -> str:
