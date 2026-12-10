@@ -1,10 +1,3 @@
-"""Evaluate AcquisAI's /ask endpoint.
-
-Install: python -m pip install ragas openai python-dotenv
-Run: python evaluate_rag.py --output baseline.json
-For an API smoke test without the Ragas judge, add --no-judge.
-"""
-
 import argparse
 import asyncio
 import json
@@ -29,10 +22,13 @@ ABSTENTION = re.compile(
 )
 
 
-def ask(url, question, timeout):
+def ask(url, question, timeout, document_id=None):
+    body = {"question": question}
+    if document_id:
+        body["document_id"] = document_id
     request = Request(
         url,
-        data=json.dumps({"question": question}).encode("utf-8"),
+        data=json.dumps(body).encode("utf-8"),
         headers={"Content-Type": "application/json"},
         method="POST",
     )
@@ -59,13 +55,27 @@ def check_citation_ids(answer, sources):
     return bool(cited_ids) and cited_ids == card_ids == expected_ids
 
 
+def check_expected_pages(sources, expected_sources):
+    pages_by_file = {}
+    for source in sources:
+        pages_by_file.setdefault(source.get("file_name"), set()).update(
+            source.get("pages", [])
+        )
+    return all(
+        set(expected["pdf_pages"]) <= pages_by_file.get(expected["file_name"], set())
+        for expected in expected_sources
+    )
+
+
 async def evaluate(args, cases, faithfulness=None, context_recall=None):
     rows = []
     for case in cases:
         row = dict(case)
         rows.append(row)
         try:
-            payload = ask(args.ask_url, case["question"], args.timeout)
+            payload = ask(
+                args.ask_url, case["question"], args.timeout, args.document_id
+            )
         except (OSError, ValueError) as error:
             row["api_error"] = str(error)
             print(f"{case['id']}: API error: {error}")
@@ -81,7 +91,12 @@ async def evaluate(args, cases, faithfulness=None, context_recall=None):
                 flags=re.IGNORECASE,
             )
         )
-        abstained = bool(ABSTENTION.search(answer)) or missing_declaration
+        abstained = (
+            bool(ABSTENTION.search(answer))
+            or missing_declaration
+            or answer.strip().lower()
+            == "the selected document does not provide this information."
+        )
         row.update(
             answer=answer,
             retrieved_contexts=chunks,
@@ -97,6 +112,12 @@ async def evaluate(args, cases, faithfulness=None, context_recall=None):
             print(f"{case['id']}: abstention_pass={row['abstention_pass']}")
             continue
 
+        expected = case.get("expected_sources")
+        row["expected_pages_match"] = (
+            row["citation_ids_match"] and check_expected_pages(sources, expected)
+            if expected
+            else None
+        )
         row["context_recall"] = None
         row["faithfulness"] = None
         if not chunks:
@@ -147,6 +168,12 @@ def summarize(rows):
             row["abstention_detected"] for row in answerable
         ),
         "citation_id_passes": sum(row["citation_ids_match"] for row in answerable),
+        "expected_page_passes": sum(
+            row["expected_pages_match"] is True for row in answerable
+        ),
+        "expected_page_cases": sum(
+            row["expected_pages_match"] is not None for row in answerable
+        ),
         "unanswerable_cases_completed": len(unanswerable),
         "abstention_passes": sum(row["abstention_pass"] for row in unanswerable),
     }
@@ -163,6 +190,9 @@ async def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--dataset", type=Path, default=DEFAULT_DATASET)
     parser.add_argument("--ask-url", default="http://127.0.0.1:8000/ask")
+    parser.add_argument(
+        "--document-id", help="Scope every question to this uploaded PDF"
+    )
     parser.add_argument("--judge-model", default="gpt-4o-mini")
     parser.add_argument(
         "--output", type=Path, default=Path("rag_evaluation_results.json")

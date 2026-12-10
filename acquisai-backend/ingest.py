@@ -9,27 +9,20 @@ from app.core.config import (
     CHROMA_DB_PATH,
     COLLECTION_NAME,
     EMBEDDING_MODEL_NAME,
-    CHUNK_SIZE,
-    PROTOCOL_FILE,
-    MAIN_TREATY_FILE,
+    UPLOAD_COLLECTION_NAME,
 )
 
 model = SentenceTransformer(EMBEDDING_MODEL_NAME)
-client = chromadb.PersistentClient(path=CHROMA_DB_PATH)
-
-try:
-    client.delete_collection(name=COLLECTION_NAME)
-    print(f"Deleted existing collection: {COLLECTION_NAME}")
-except Exception:
-    pass
-
-collection = client.create_collection(name=COLLECTION_NAME)
-PROTOCOL_HEADING = re.compile(r"(?im)^[ \t]*PROTOCOL\s*\(\s*No\.?\s*(\d+)\s*\)")
 
 ARTICLE_HEADING = re.compile(
     r"^[ \t]*Article[ \t]+(\d+[a-z]?)[ \t]*$",
     re.IGNORECASE | re.MULTILINE,
 )
+
+PROTOCOL_HEADING = re.compile(
+    r"(?im)^[ \t]*PROTOCOL\s*\(\s*No\.?\s*(\d+)\s*\)",
+)
+
 OFFICIAL_JOURNAL_LINE = re.compile(
     r"^[^\n]*Official Journal of the European Union[^\n]*$",
     re.MULTILINE,
@@ -37,10 +30,7 @@ OFFICIAL_JOURNAL_LINE = re.compile(
 
 
 def clean_text(text: str) -> str:
-    """Clean EU legal text: strip lines, drop blanks, remove "OJ L" and
-    "Special edition" boilerplate lines, and join the rest as paragraphs
-    separated by blank lines."""
-
+    """Clean EU legal text: strip lines, drop blanks, remove boilerplate."""
     clean_lines = []
     for line in text.split("\n"):
         line = line.strip()
@@ -53,12 +43,7 @@ def clean_text(text: str) -> str:
 
 
 def load_pdf_pages(path: str):
-    """Extract text from each page of a PDF, skipping blank/empty pages.
-
-    Returns a list of {"page_number": int, "text": str} dicts, with
-    1-based page numbers and stripped page text.
-    """
-
+    """Extract text from each page of a PDF, skipping blank pages."""
     pages = []
     with pdfplumber.open(path) as pdf:
         for page_number, page in enumerate(pdf.pages, start=1):
@@ -73,78 +58,239 @@ def load_pdf_pages(path: str):
     return pages
 
 
-def chunk_text(text: str, chunk_size: int = CHUNK_SIZE):
-    """Split legal text into chunks of ~chunk_size chars, breaking on
-    "Article N" boundaries so articles stay intact where possible.
-    Returns a list of chunk strings."""
-
-    article_splits = re.split(r"(?=\nArticle \d+|\nArticle \d+\(|^Article \d+)", text)
-    chunks = []
-    current_chunk = ""
-    for section in article_splits:
-        section = section.strip()
-        if not section:
-            continue
-        if len(current_chunk) + len(section) <= chunk_size:
-            current_chunk += "\n\n" + section
-        else:
-            if current_chunk.strip():
-                chunks.append(current_chunk.strip())
-            current_chunk = section
-    if current_chunk.strip():
-        chunks.append(current_chunk.strip())
-    return chunks
-
-
 def get_pdf_files(data_dir: str):
-    """Return full paths of all .pdf files in data_dir,
-    non-recursively."""
-
+    """Return full paths of all .pdf files in data_dir, non-recursively."""
     return [
         os.path.join(data_dir, file)
         for file in os.listdir(data_dir)
-        if file.lower().endswith(".pdf")
+        if file.lower().endswith(".pdf") and not file.startswith("upload_")
     ]
 
 
-def article_passages(full_text, page_map):
-    headings = list(ARTICLE_HEADING.finditer(full_text))
+def build_full_text_and_page_map(pages):
+    """Concatenate cleaned page texts and record each page's char offsets."""
+    full_text = ""
+    page_map = []
+    for page in pages:
+        cleaned = clean_text(page["text"])
+        if not cleaned:
+            continue
+        start_idx = len(full_text)
+        full_text += cleaned + "\n\n"
+        end_idx = len(full_text)
+        page_map.append(
+            {
+                "page_number": page["page_number"],
+                "start": start_idx,
+                "end": end_idx,
+            }
+        )
+    return full_text, page_map
 
+
+def _pages_for_span(start, end, full_text, page_map):
+    """Return the list of page numbers covered by full_text[start:end]."""
+    return [
+        page["page_number"]
+        for page in page_map
+        if page["start"] < end
+        and start < page["end"]
+        and OFFICIAL_JOURNAL_LINE.sub(
+            "",
+            full_text[max(start, page["start"]) : min(end, page["end"])],
+        ).strip()
+    ]
+
+
+def article_passages(full_text, page_map, end_offset=None):
+    """Split on bare "Article N" heading lines."""
+    if end_offset is None:
+        end_offset = len(full_text)
+
+    headings = list(ARTICLE_HEADING.finditer(full_text, 0, end_offset))
     for index, heading in enumerate(headings):
         start = heading.start()
-        end = (
-            headings[index + 1].start() if index + 1 < len(headings) else len(full_text)
-        )
-
+        end = headings[index + 1].start() if index + 1 < len(headings) else end_offset
         article_text = full_text[start:end]
-        article_pages = [
-            page["page_number"]
-            for page in page_map
-            if page["start"] < end
-            and start < page["end"]
-            and OFFICIAL_JOURNAL_LINE.sub(
-                "",
-                full_text[max(start, page["start"]) : min(end, page["end"])],
-            ).strip()
-        ]
+        article_pages = _pages_for_span(start, end, full_text, page_map)
+        if not article_pages:
+            continue
+        yield OFFICIAL_JOURNAL_LINE.sub("", article_text).strip(), {
+            "article_number": heading.group(1).lower(),
+            "page_start": article_pages[0],
+            "page_end": article_pages[-1],
+        }
 
-        if article_pages:
+
+def protocol_passages(full_text, page_map):
+    """Split into protocols, then into articles within each protocol."""
+    protocol_headings = list(PROTOCOL_HEADING.finditer(full_text))
+
+    for p_index, p_heading in enumerate(protocol_headings):
+        protocol_number = int(p_heading.group(1))
+        p_start = p_heading.start()
+        p_end = (
+            protocol_headings[p_index + 1].start()
+            if p_index + 1 < len(protocol_headings)
+            else len(full_text)
+        )
+        protocol_text = full_text[p_start:p_end]
+
+        article_headings = list(ARTICLE_HEADING.finditer(protocol_text))
+        if not article_headings:
+            pages = _pages_for_span(p_start, p_end, full_text, page_map)
+            if pages:
+                yield OFFICIAL_JOURNAL_LINE.sub("", protocol_text).strip(), {
+                    "protocol_number": protocol_number,
+                    "page_start": pages[0],
+                    "page_end": pages[-1],
+                }
+            continue
+
+        for a_index, a_heading in enumerate(article_headings):
+            a_start_rel = a_heading.start()
+            a_end_rel = (
+                article_headings[a_index + 1].start()
+                if a_index + 1 < len(article_headings)
+                else len(protocol_text)
+            )
+            a_start = p_start + a_start_rel
+            a_end = p_start + a_end_rel
+            article_text = full_text[a_start:a_end]
+            pages = _pages_for_span(a_start, a_end, full_text, page_map)
+            if not pages:
+                continue
             yield OFFICIAL_JOURNAL_LINE.sub("", article_text).strip(), {
-                "article_number": heading.group(1).lower(),
-                "page_number": article_pages[0],
-                "page_start": article_pages[0],
-                "page_end": article_pages[-1],
+                "article_number": a_heading.group(1).lower(),
+                "protocol_number": protocol_number,
+                "page_start": pages[0],
+                "page_end": pages[-1],
             }
 
 
-def ingest():
-    """Ingest all PDFs in DATA_PATH into the vector collection.
+def page_passages(pages):
+    """Fallback splitter: one passage per page."""
+    for page in pages:
+        cleaned = clean_text(page["text"])
+        if not cleaned:
+            continue
+        yield cleaned, {
+            "page_start": page["page_number"],
+            "page_end": page["page_number"],
+        }
 
-    For each PDF: extract pages, clean text, concatenate with a page-offset
-    map, chunk on article boundaries, embed each chunk, and upsert into
-    `collection` with metadata (source, file_name, page_number,
-    chunk_index, provision_id).
-    """
+
+def choose_passages(full_text, page_map, pages):
+    """Pick a splitter based on document content, not on filename."""
+    first_protocol = PROTOCOL_HEADING.search(full_text)
+
+    if first_protocol:
+        treaty_end = first_protocol.start()
+
+        if ARTICLE_HEADING.search(full_text, 0, treaty_end):
+            for text, metadata in article_passages(
+                full_text, page_map, end_offset=treaty_end
+            ):
+                yield text, {**metadata, "document_part": "Main Text"}
+
+        for text, metadata in protocol_passages(full_text, page_map):
+            yield text, {**metadata, "document_part": "Protocol/Statute"}
+
+    elif ARTICLE_HEADING.search(full_text):
+
+        for text, metadata in article_passages(full_text, page_map):
+            yield text, {**metadata, "document_part": "Main Text"}
+
+    else:
+        yield from page_passages(pages)
+
+
+def get_collection():
+    client = chromadb.PersistentClient(path=CHROMA_DB_PATH)
+    return client.get_or_create_collection(name=COLLECTION_NAME)
+
+
+def get_upload_collection():
+    client = chromadb.PersistentClient(path=CHROMA_DB_PATH)
+    return client.get_or_create_collection(name=UPLOAD_COLLECTION_NAME)
+
+
+def ingest_pdf(
+    pdf_path, collection, is_upload=False, document_id=None, display_name=None
+):
+    pages = load_pdf_pages(pdf_path)
+    if not pages:
+        return 0
+
+    file_name = display_name or os.path.basename(pdf_path)
+    if document_id is None:
+        document_id = os.path.splitext(os.path.basename(pdf_path))[0]
+
+    existing = collection.get(where={"document_id": document_id}, include=[])
+    if existing["ids"]:
+        collection.delete(ids=existing["ids"])
+
+    full_text, page_map = build_full_text_and_page_map(pages)
+    if not full_text.strip():
+        return 0
+
+    passages = choose_passages(full_text, page_map, pages)
+
+    written = 0
+    for chunk_index, (chunk, extra_metadata) in enumerate(passages):
+        if not chunk:
+            continue
+
+        embedding = model.encode(chunk).tolist()
+
+        metadata = {
+            "document_id": document_id,
+            "file_name": file_name,
+            "source": pdf_path,
+            "chunk_index": chunk_index,
+            "document_part": "Other",
+            "is_upload": is_upload,
+        }
+        metadata.update(extra_metadata)
+
+        if "article_number" in metadata and "protocol_number" in metadata:
+            provision_id = (
+                f"{document_id}:Protocol{metadata['protocol_number']}:"
+                f"Article{metadata['article_number']}"
+            )
+        elif "article_number" in metadata:
+            provision_id = f"{document_id}:Article{metadata['article_number']}"
+        elif "protocol_number" in metadata:
+            provision_id = f"{document_id}:Protocol{metadata['protocol_number']}"
+        else:
+            provision_id = f"{document_id}:page{metadata['page_start']}"
+        metadata["provision_id"] = provision_id
+
+        chunk_id = f"{document_id}_chunk_{chunk_index}"
+        collection.upsert(
+            ids=[chunk_id],
+            documents=[chunk],
+            embeddings=[embedding],
+            metadatas=[metadata],
+        )
+        written += 1
+
+    print(f"Ingested {written} chunks from {file_name} ({document_id})")
+    return written
+
+
+def ingest(rebuild: bool = False):
+    """Ingest all PDFs in DATA_PATH into the vector collection."""
+    client = chromadb.PersistentClient(path=CHROMA_DB_PATH)
+
+    if rebuild:
+        try:
+            client.delete_collection(name=COLLECTION_NAME)
+            print(f"Deleted existing collection: {COLLECTION_NAME}")
+        except Exception:
+            pass
+
+    collection = client.get_or_create_collection(name=COLLECTION_NAME)
 
     if not os.path.exists(DATA_PATH):
         raise FileNotFoundError(f"{DATA_PATH} folder not found")
@@ -154,112 +300,13 @@ def ingest():
         raise FileNotFoundError("No PDF files found in data folder")
 
     total_chunks = 0
-
     for pdf_path in pdf_files:
         print(f"Reading {pdf_path}...")
-        pages = load_pdf_pages(pdf_path)
-        if not pages:
-            continue
-
-        file_name = os.path.basename(pdf_path)
-
-        if "Main Text" in file_name:
-            prefix = "TEU"
-        elif "Protocols" in file_name:
-            prefix = "Protocol"
-        elif "Declarations" in file_name:
-            prefix = "Declaration"
-        else:
-            prefix = "Annex"
-
-        current_protocol_number = None
-
-        file_chunk_count = 0
-        full_text = ""
-        page_map = []
-
-        for page in pages:
-            cleaned = clean_text(page["text"])
-            if cleaned:
-                start_idx = len(full_text)
-                full_text += cleaned + "\n\n"
-                end_idx = len(full_text)
-                page_map.append(
-                    {
-                        "page_number": page["page_number"],
-                        "start": start_idx,
-                        "end": end_idx,
-                    }
-                )
-
-        if file_name == PROTOCOL_FILE:
-            full_text_parts = re.split(
-                r"(?im)(?=^[ \t]*PROTOCOL\s*\(\s*No\.?\s*\d+\s*\))",
-                full_text,
-            )
-            chunks = []
-            for part in full_text_parts:
-                if part.strip():
-                    chunks.extend(chunk_text(part, chunk_size=CHUNK_SIZE))
-        else:
-            chunks = chunk_text(full_text, chunk_size=CHUNK_SIZE)
-
-        if file_name == MAIN_TREATY_FILE:
-            passages = list(article_passages(full_text, page_map))
-        else:
-            passages = [(chunk, {}) for chunk in chunks]
-
-        for chunk_index, (chunk, article_metadata) in enumerate(passages):
-            embedding = model.encode(chunk).tolist()
-            chunk_start = full_text.find(chunk)
-            page_number = "unknown"
-            for pm in page_map:
-                if pm["start"] <= chunk_start < pm["end"]:
-                    page_number = pm["page_number"]
-                    break
-
-            article_matches = re.findall(r"Article\s+(\d+)", chunk)
-            if article_matches:
-                primary_article = article_matches[0]
-                provision_id = f"{prefix}:{primary_article}"
-            else:
-                provision_id = f"{prefix}:General"
-
-            metadata = {
-                "source": pdf_path,
-                "file_name": file_name,
-                "page_number": page_number,
-                "chunk_index": chunk_index,
-                "provision_id": provision_id,
-            }
-
-            if article_metadata:
-                metadata.update(article_metadata)
-                metadata["provision_id"] = (
-                    f"{prefix}:{article_metadata['article_number']}"
-                )
-
-            if file_name == PROTOCOL_FILE:
-                heading = PROTOCOL_HEADING.search(chunk)
-                if heading:
-                    current_protocol_number = int(heading.group(1))
-                if current_protocol_number is not None:
-                    metadata["protocol_number"] = current_protocol_number
-
-            chunk_id = f"{file_name}_chunk_{chunk_index}"
-            collection.upsert(
-                ids=[chunk_id],
-                documents=[chunk],
-                embeddings=[embedding],
-                metadatas=[metadata],
-            )
-            file_chunk_count += 1
-
-        total_chunks += file_chunk_count
-        print(f"Ingested {file_chunk_count} chunks from {file_name}")
+        total_chunks += ingest_pdf(pdf_path, collection, is_upload=False)
 
     print(f"Total ingested chunks: {total_chunks}")
+    return total_chunks
 
 
 if __name__ == "__main__":
-    ingest()
+    ingest(rebuild=True)

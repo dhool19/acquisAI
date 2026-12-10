@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import "./App.css";
 
 function App() {
@@ -11,6 +11,56 @@ function App() {
   ]);
 
   const [input, setInput] = useState("");
+
+  const [documents, setDocuments] = useState([]);
+  const [activeDocumentId, setActiveDocumentId] = useState(null);
+  const [isUploading, setIsUploading] = useState(false);
+
+  useEffect(() => {
+    fetch(`${import.meta.env.VITE_API_URL}/documents`)
+      .then((res) => res.json())
+      .then((data) => setDocuments(data))
+      .catch((err) => console.error("Failed to load documents:", err));
+  }, []);
+
+  const handleFileUpload = async (event) => {
+    const file = event.target.files[0];
+    if (!file) return;
+
+    setIsUploading(true);
+    const formData = new FormData();
+    formData.append("file", file);
+
+    try {
+      const res = await fetch(`${import.meta.env.VITE_API_URL}/upload`, {
+        method: "POST",
+        body: formData,
+      });
+      const data = await res.json();
+
+      if (res.ok) {
+        const docsRes = await fetch(`${import.meta.env.VITE_API_URL}/documents`);
+        const docsData = await docsRes.json();
+        setDocuments(docsData);
+        setActiveDocumentId(data.document_id);
+
+        setMessages((prev) => [
+          ...prev,
+          {
+            sender: "bot",
+            text: `Successfully uploaded "${file.name}". You can now ask questions about it.`,
+            sources: [],
+          },
+        ]);
+      } else {
+        alert(`Upload failed: ${data.detail || "Unknown error"}`);
+      }
+    } catch (err) {
+      alert("Error uploading file.");
+    } finally {
+      setIsUploading(false);
+    }
+  };
 
   const sendMessage = async () => {
     if (!input.trim()) return;
@@ -34,11 +84,28 @@ function App() {
         headers: {
           "Content-Type": "application/json",
         },
-        body: JSON.stringify({ question: currentInput }),
+
+        body: JSON.stringify({
+          question: currentInput,
+          document_id: activeDocumentId
+        }),
       });
 
       const data = await res.json();
       console.log("Backend response:", data);
+
+      if (data.needs_clarification) {
+        setMessages((prev) => [
+          ...prev,
+          {
+            sender: "bot",
+            text: data.answer,
+            sources: [],
+            options: data.options || [],
+          },
+        ]);
+        return;
+      }
 
       setMessages((prev) => [
         ...prev,
@@ -64,6 +131,31 @@ function App() {
     <main className="app">
       <header className="header">
         <div className="brand">AcquisAI</div>
+
+        <div style={{ display: "flex", gap: "10px", alignItems: "center" }}>
+          <select
+            value={activeDocumentId || ""}
+            onChange={(e) => setActiveDocumentId(e.target.value || null)}
+          >
+            <option value="">EU Treaties (Default)</option>
+            {documents.map((doc) => (
+              <option key={doc.document_id} value={doc.document_id}>
+                {doc.file_name}
+              </option>
+            ))}
+          </select>
+
+          <label className={`upload-label ${isUploading ? "uploading" : ""}`}>
+            {isUploading ? "Uploading..." : "Upload PDF"}
+            <input
+              type="file"
+              accept=".pdf"
+              onChange={handleFileUpload}
+              style={{ display: "none" }}
+              disabled={isUploading}
+            />
+          </label>
+        </div>
       </header>
 
       <section className="chat">
@@ -76,6 +168,22 @@ function App() {
           {messages.map((msg, index) => (
             <div key={index} className={`message ${msg.sender}`}>
               <div className="bubble">{msg.text}</div>
+
+              {msg.options && msg.options.length > 0 && (
+                <div className="clarification-options">
+                  {msg.options.map((opt, i) => (
+                    <button
+                      key={i}
+                      className="clarification-btn"
+                      onClick={() => {
+                        setActiveDocumentId(opt.document_id);
+                      }}
+                    >
+                      {opt.document_id} {opt.protocol_number ? `(Protocol ${opt.protocol_number})` : ""} - Article {opt.article_number}
+                    </button>
+                  ))}
+                </div>
+              )}
 
               {msg.sources && msg.sources.length > 0 && (
                 <div className="sources">

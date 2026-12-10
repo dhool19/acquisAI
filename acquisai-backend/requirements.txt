@@ -6,3 +6,4 @@ sentence-transformers
 openai
 pdfplumber
 rank-bm25
+python-multipart

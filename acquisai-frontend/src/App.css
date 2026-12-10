@@ -26,16 +26,61 @@ body {
 }
 
 .header {
-  height: 64px;
+  min-height: 64px;
   display: flex;
   align-items: center;
-  padding: 0 28px;
+  justify-content: space-between;
+  padding: 16px 28px;
+  border-bottom: 1px solid #2d2923;
+  background: #151311;
+  flex-wrap: wrap;
+  gap: 16px;
 }
 
 .brand {
   font-size: 18px;
   font-weight: 700;
   color: #f4f0e8;
+  letter-spacing: 0.5px;
+}
+
+.header select {
+  padding: 8px 12px;
+  background: #1c1a17;
+  color: #f4f0e8;
+  border: 1px solid #39342c;
+  border-radius: 8px;
+  font-size: 14px;
+  outline: none;
+  cursor: pointer;
+  max-width: 250px;
+}
+
+.header select:focus {
+  border-color: #d97706;
+}
+
+.upload-label {
+  cursor: pointer;
+  padding: 8px 16px;
+  background: #1c1a17;
+  color: #f4f0e8;
+  border: 1px solid #39342c;
+  border-radius: 8px;
+  font-size: 14px;
+  transition: all 0.2s ease;
+  display: inline-flex;
+  align-items: center;
+}
+
+.upload-label:hover {
+  background: #2d2923;
+  border-color: #d97706;
+}
+
+.upload-label.uploading {
+  opacity: 0.5;
+  cursor: not-allowed;
 }
 
 .chat {
@@ -97,6 +142,62 @@ body {
 
 .bubble {
   white-space: pre-wrap;
+  max-width: 650px;
+  text-align: left;
+}
+
+.clarification-options {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 12px;
+  width: 100%;
+}
+
+.clarification-btn {
+  padding: 10px 14px;
+  background: #151311;
+  border: 1px solid #2d2923;
+  border-radius: 10px;
+  cursor: pointer;
+  text-align: left;
+  font-size: 14px;
+  color: #f4f0e8;
+  transition: all 0.2s ease;
+}
+
+.clarification-btn:hover {
+  background: #2d2923;
+  border-color: #d97706;
+}
+
+.sources {
+  margin-top: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: 100%;
+  max-width: 650px;
+}
+
+.source-card {
+  background: #151311;
+  border: 1px solid #2d2923;
+  padding: 10px 12px;
+  border-radius: 12px;
+  font-size: 13px;
+  color: #d6d3d1;
+}
+
+.source-card .file {
+  font-weight: 600;
+  color: #f4f0e8;
+}
+
+.source-card .pages {
+  font-size: 12px;
+  color: #a8a29a;
+  margin-top: 3px;
 }
 
 .composer {
@@ -138,11 +239,23 @@ body {
   color: #11100e;
   font-size: 22px;
   cursor: pointer;
+  transition: background 0.2s;
+}
+
+.composer button:hover {
+  background: #d97706;
+  color: white;
 }
 
 @media (max-width: 600px) {
   .header {
-    padding: 0 18px;
+    padding: 12px 18px;
+    flex-direction: column;
+    align-items: flex-start;
+  }
+
+  .header select {
+    max-width: 100%;
   }
 
   .chat {
@@ -156,38 +269,4 @@ body {
   .message {
     max-width: 90%;
   }
-}
-
-.sources {
-  margin-top: 10px;
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  width: 100%;
-  max-width: 650px;
-}
-
-.source-card {
-  background: #151311;
-  border: 1px solid #2d2923;
-  padding: 10px 12px;
-  border-radius: 12px;
-  font-size: 13px;
-  color: #d6d3d1;
-}
-
-.bubble {
-  max-width: 650px;
-  text-align: left;
-}
-
-.source-card .file {
-  font-weight: 600;
-  color: #f4f0e8;
-}
-
-.source-card .pages {
-  font-size: 12px;
-  color: #a8a29a;
-  margin-top: 3px;
 }
