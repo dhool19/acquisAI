@@ -6,16 +6,13 @@ The platform combines semantic search, vector embeddings, and OpenAI-powered res
 
 Users can ask questions through a React frontend, while the FastAPI backend retrieves the most relevant document chunks from a vector database before generating a final AI response.
 
----
-
 # Features
 
-* Upload and index PDF documents
-* Semantic document search using embeddings
-* AI-generated contextual answers
-* Source citations with page references
-
----
+* Upload a text-based PDF and ask questions within that document.
+* Look up numbered articles and distinguish provisions with the same article number in different protocols.
+* Search by topic using BM25 keyword search and semantic vector search.
+* Get numbered citations such as [1], with filenames and PDF page numbers.
+* Evaluate retrieval, answer grounding, and citation coverage with the included test suite.
 
 # Tech Stack
 
@@ -28,13 +25,12 @@ FastAPI, ChromaDB, Sentence Transformers, OpenAI API, pdfplumber
 React, Vite, CSS
 
 ## CI/CD
-This project uses Jenkins for Continuous Integration and Continuous Deployment (CI/CD).
 
----
+This project uses Jenkins for Continuous Integration and Continuous Deployment (CI/CD).
 
 # RAG Architecture
 
-This project follows a Retrieval-Augmented Generation (RAG) architecture.
+This project follows a RAG architecture.
 
 ![Architecture Diagram](architecture-diagram.png)
 
@@ -56,12 +52,12 @@ The query pipeline runs for every user question.
 
 ### Steps
 
-1. User submits a question
-2. Question is converted into an embedding vector
-3. Semantic search retrieves the most relevant chunks
-4. Retrieved chunks are added into the prompt
-5. OpenAI generates the grounded response
-6. Sources and citations are returned
+1. User asks a question and optionally selects an uploaded PDF
+2. Backend searches the selected PDF or the bundled treaty collection
+3. Exact lookup or BM25 and vector search retrieves relevant passages
+4. Duplicate passages are removed before building the prompt
+5. OpenAI drafts and reviews the answer using the retrieved passages
+6. API returns the answer with numbered citations and PDF pages
 
 # Project Setup
 
@@ -105,23 +101,13 @@ npm install
 npm run dev
 ```
 
----
+# API Endpoint
 
-# 🔌 API Endpoint
-
-## Ask Question
-
-### Endpoint
-
-```http
-POST /ask
-```
-
-### Request Body
-
+### Request body
 ```json
 {
-  "question": "What principles govern EU competences and how are they applied?"
+  "question": "What does Article 38 TFEU say about agriculture and fisheries?",
+  "document_id": "upload_<id-returned-by-upload>"
 }
 ```
 
@@ -129,34 +115,19 @@ POST /ask
 
 ```json
 {
-  "question": "What principles govern EU competences and how are they applied?",
-  "answer": "The principles governing EU competences are based on the limits of powers conferred on the institutions by the Treaties,",
-  "sources": [
-    {
-      "file_name": "EU Treaty – Protocols (Detailed Rules).pdf",
-      "pages": [
-        73
-      ]
-    },
-    {
-      "file_name": "EU Treaty – Main Text (Lisbon Treaty).pdf",
-      "pages": [
-        10,
-        13,
-        20
-      ]
-    },
-    {
-      "file_name": "EU Treaty – Declarations (Interpretations).pdf",
-      "pages": [
-        11
-      ]
-    }
-  ]
+    "question": "What does Article 38 TFEU say about agriculture and fisheries?",
+    "answer": "Article 38 TFEU states that the Union shall define and implement a common agriculture and fisheries policy. It provides that the internal market shall extend to agriculture, fisheries, and trade in agricultural products, where \"agricultural products\" means products of the soil, stockfarming, fisheries, and first-stage processing directly related to these products. References to the common agricultural policy or to agriculture, and the use of the term \"agricultural,\" shall also be understood as referring to fisheries, considering the specific characteristics of this sector. Furthermore, except as otherwise provided in Articles 39 to 44, the rules for the establishment and functioning of the internal market shall apply to agricultural products. The products subject to Articles 39 to 44 are listed in Annex I. Finally, the operation and development of the internal market for agricultural products must be accompanied by the establishment of a common agricultural policy [1].",
+    "sources": [
+        {
+            "source_id": "1",
+            "file_name": "CELEX_12012E_TXT_en_TXT.pdf",
+            "pages": [
+                16
+            ]
+        }
+    ]
 }
 ```
-
----
 
 # How Retrieval Works
 
@@ -180,25 +151,6 @@ The system embeds the question using the same model used for document chunks. Ch
 
 The language model uses the retrieved passages to generate an answer with citations such as `[S1]` and `[S2]`. The API maps each cited reference to its PDF filename and available page number.
 
-# Sample Questions for Testing
-
-Use the following example questions to test the RAG pipeline and semantic retrieval system:
-
-```text
-What rights are recognized by the Union under Article 6?
-
-What principles govern EU competences and how are they applied?
-
-How does the EU balance powers between Member States and itself?
-
-What is stated about human dignity in the treaty?
-
-Explain proportionality in the EU context.
-
-```
-
 # License
 
 This project is intended for educational and research purposes.
-
----
