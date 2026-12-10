@@ -1,46 +1,30 @@
 [
   {
-    "id": "Q01",
-    "category": "concept",
-    "question": "When should the EU act instead of Member States, and how far can its action go?",
+    "id": "T01",
+    "category": "exact_article",
+    "question": "Who is a citizen of the EU under Article 20(1) TFEU?",
     "answerable": true,
-    "reference": "Outside the EU's exclusive competence, the EU should act only insofar as Member States cannot sufficiently achieve the objective and action at EU level would achieve it better because of its scale or effects. The content and form of EU action must be limited to what is necessary to achieve Treaty objectives.",
+    "reference": "Anyone holding the nationality of a Member State is an EU citizen. EU citizenship is additional to national citizenship.",
     "expected_sources": [
       {
-        "file_name": "EU Treaty – Main Text (Lisbon Treaty).pdf",
-        "provision": "Article 5(3)–(4) TEU",
+        "file_name": "CELEX_12012E_TXT_en_TXT.pdf",
+        "provision": "Article 20(1) TFEU",
         "pdf_pages": [
-          6
+          10
         ]
       }
     ]
   },
   {
-    "id": "Q02",
-    "category": "concept",
-    "question": "What principles govern EU competences and how are they applied?",
+    "id": "T02",
+    "category": "exact_article",
+    "question": "What does Article 38 TFEU establish about agriculture and fisheries?",
     "answerable": true,
-    "reference": "Conferral determines the limits of EU competences: the EU has only the powers conferred by the Treaties, and the remaining powers stay with Member States. Subsidiarity governs whether EU action is justified outside exclusive competence, requiring insufficient achievement by Member States and better achievement at EU level because of scale or effects. Proportionality limits the content and form of EU action to what is necessary to achieve Treaty objectives.",
+    "reference": "The Union defines and implements a common agriculture and fisheries policy. The internal market extends to agriculture, fisheries and trade in agricultural products.",
     "expected_sources": [
       {
-        "file_name": "EU Treaty – Main Text (Lisbon Treaty).pdf",
-        "provision": "Article 5(1)–(4) TEU",
-        "pdf_pages": [
-          6
-        ]
-      }
-    ]
-  },
-  {
-    "id": "Q03",
-    "category": "concept",
-    "question": "How does the treaty describe human dignity in the EU’s external action?",
-    "answerable": true,
-    "reference": "Article 21(1) TEU makes respect for human dignity one of the principles guiding EU action internationally and one that the EU seeks to advance in the wider world.",
-    "expected_sources": [
-      {
-        "file_name": "EU Treaty – Main Text (Lisbon Treaty).pdf",
-        "provision": "Article 21(1) TEU",
+        "file_name": "CELEX_12012E_TXT_en_TXT.pdf",
+        "provision": "Article 38 TFEU",
         "pdf_pages": [
           16
         ]
@@ -48,283 +32,156 @@
     ]
   },
   {
-    "id": "Q04",
+    "id": "T03",
+    "category": "protocol_article",
+    "question": "Who decides on costs under Article 38 of Protocol No. 3?",
+    "answerable": true,
+    "reference": "The Court of Justice decides on costs.",
+    "expected_sources": [
+      {
+        "file_name": "CELEX_12012E_TXT_en_TXT.pdf",
+        "provision": "Protocol No. 3, Article 38",
+        "pdf_pages": [
+          172
+        ]
+      }
+    ]
+  },
+  {
+    "id": "T04",
+    "category": "protocol_comparison",
+    "question": "Compare Article 9 of Protocol No. 1 with Article 9 of Protocol No. 2.",
+    "answerable": true,
+    "reference": "Protocol 1 makes the European Parliament and national parliaments jointly responsible for organising and promoting regular interparliamentary cooperation. Protocol 2 requires the Commission to report annually on the application of Article 5 TEU.",
+    "expected_sources": [
+      {
+        "file_name": "CELEX_12012E_TXT_en_TXT.pdf",
+        "provision": "Protocol No. 1, Article 9",
+        "pdf_pages": [
+          159
+        ]
+      },
+      {
+        "file_name": "CELEX_12012E_TXT_en_TXT.pdf",
+        "provision": "Protocol No. 2, Article 9",
+        "pdf_pages": [
+          163
+        ]
+      }
+    ]
+  },
+  {
+    "id": "T05",
     "category": "concept",
-    "question": "What is stated about human dignity in the treaty?",
+    "question": "Which provision prohibits abuse of a dominant position, and when does it apply?",
     "answerable": true,
-    "reference": "Article 2 TEU lists respect for human dignity as a foundational value of the Union alongside freedom, democracy, equality, the rule of law, and respect for human rights, including minority rights.",
+    "reference": "Article 102 TFEU prohibits abuse by one or more undertakings of a dominant position within the internal market or a substantial part of it insofar as the abuse may affect trade between Member States.",
     "expected_sources": [
       {
-        "file_name": "EU Treaty – Main Text (Lisbon Treaty).pdf",
-        "provision": "Article 2 TEU",
+        "file_name": "CELEX_12012E_TXT_en_TXT.pdf",
+        "provision": "Article 102 TFEU",
         "pdf_pages": [
-          5
+          43
         ]
       }
     ]
   },
   {
-    "id": "Q05",
-    "category": "exact",
-    "question": "According to Article 5 TEU, how do subsidiarity and proportionality differ?",
+    "id": "T06",
+    "category": "cross_page",
+    "question": "Which EU legal act is directly applicable in all Member States, and how does it differ from a directive?",
     "answerable": true,
-    "reference": "Subsidiarity governs when the EU should act outside its exclusive competence: Member States must be unable to achieve the objective sufficiently and the objective must be better achievable at EU level due to its scale or effects. Proportionality limits the content and form of EU action to what is necessary to achieve Treaty objectives.",
+    "reference": "A regulation is binding in its entirety and directly applicable in all Member States. A directive binds each addressee Member State as to the result while leaving national authorities the choice of form and methods.",
     "expected_sources": [
       {
-        "file_name": "EU Treaty – Main Text (Lisbon Treaty).pdf",
-        "provision": "Article 5(3)–(4) TEU",
+        "file_name": "CELEX_12012E_TXT_en_TXT.pdf",
+        "provision": "Article 288 TFEU",
         "pdf_pages": [
-          6
+          125,
+          126
         ]
       }
     ]
   },
   {
-    "id": "Q06",
-    "category": "exact",
-    "question": "Under Article 4(2) TEU, who is responsible for national security?",
+    "id": "T07",
+    "category": "exact_article",
+    "question": "Under Article 18 TFEU, what type of discrimination is prohibited?",
     "answerable": true,
-    "reference": "National security remains the sole responsibility of each Member State.",
+    "reference": "Discrimination on grounds of nationality is prohibited within the scope of the Treaties, subject to their special provisions.",
     "expected_sources": [
       {
-        "file_name": "EU Treaty – Main Text (Lisbon Treaty).pdf",
-        "provision": "Article 4(2) TEU",
+        "file_name": "CELEX_12012E_TXT_en_TXT.pdf",
+        "provision": "Article 18 TFEU",
         "pdf_pages": [
-          6
+          10
         ]
       }
     ]
   },
   {
-    "id": "Q07",
-    "category": "format",
-    "question": "Does the Charter of Fundamental Rights give the EU additional powers? Answer in one sentence and cite the provision.",
-    "answerable": true,
-    "reference": "Article 6(1) TEU says the Charter does not extend the Union's competences as defined in the Treaties.",
-    "expected_sources": [
-      {
-        "file_name": "EU Treaty – Main Text (Lisbon Treaty).pdf",
-        "provision": "Article 6(1) TEU",
-        "pdf_pages": [
-          7
-        ]
-      }
-    ]
-  },
-  {
-    "id": "Q08",
-    "category": "exact",
-    "question": "What three points does Article 6 TEU make about fundamental rights?",
-    "answerable": true,
-    "reference": "The Charter has the same legal value as the Treaties and does not extend the Union's competences. The Union shall accede to the European Convention on Human Rights, and accession does not change those competences. Fundamental rights guaranteed by the Convention and arising from common constitutional traditions constitute general principles of Union law.",
-    "expected_sources": [
-      {
-        "file_name": "EU Treaty – Main Text (Lisbon Treaty).pdf",
-        "provision": "Article 6(1)–(3) TEU",
-        "pdf_pages": [
-          7
-        ]
-      }
-    ]
-  },
-  {
-    "id": "Q09",
+    "id": "T08",
     "category": "concept",
-    "question": "What happens if a Member State gives notice that it wants to leave the EU, but no withdrawal agreement enters into force?",
+    "question": "What provision empowers the Court of Justice to give preliminary rulings, and what can those rulings concern?",
     "answerable": true,
-    "reference": "The Treaties cease to apply to that State two years after notification unless the European Council unanimously decides to extend the period with the agreement of the Member State concerned.",
+    "reference": "Article 267 TFEU empowers the Court to rule on the interpretation of the Treaties and on the validity and interpretation of acts of EU institutions, bodies, offices or agencies.",
     "expected_sources": [
       {
-        "file_name": "EU Treaty – Main Text (Lisbon Treaty).pdf",
-        "provision": "Article 50(3) TEU",
+        "file_name": "CELEX_12012E_TXT_en_TXT.pdf",
+        "provision": "Article 267 TFEU",
         "pdf_pages": [
-          32
+          118
         ]
       }
     ]
   },
   {
-    "id": "Q10",
-    "category": "cross_reference",
-    "question": "What procedure applies if a country that left the EU wants to rejoin?",
+    "id": "T09",
+    "category": "exact_article",
+    "question": "Under Article 45(2) TFEU, which employment conditions are covered by the ban on nationality discrimination?",
     "answerable": true,
-    "reference": "Article 50(5) sends the State to the Article 49 accession procedure. It applies to the Council, which acts unanimously after consulting the Commission and obtaining the European Parliament's consent. The admission agreement must be ratified by all contracting States under their constitutional requirements.",
+    "reference": "Employment, remuneration and other conditions of work and employment are covered.",
     "expected_sources": [
       {
-        "file_name": "EU Treaty – Main Text (Lisbon Treaty).pdf",
-        "provision": "Article 50(5) TEU",
+        "file_name": "CELEX_12012E_TXT_en_TXT.pdf",
+        "provision": "Article 45(2) TFEU",
         "pdf_pages": [
-          32
-        ]
-      },
-      {
-        "file_name": "EU Treaty – Main Text (Lisbon Treaty).pdf",
-        "provision": "Article 49 TEU",
-        "pdf_pages": [
-          31
+          19,
+          20
         ]
       }
     ]
   },
   {
-    "id": "Q11",
-    "category": "multi_article",
-    "question": "Compare Article 5 TEU and Article 50 TEU in two sentences.",
-    "answerable": true,
-    "reference": "Article 5 TEU sets out conferral, subsidiarity and proportionality as principles governing the limits or use of Union competences. Article 50 TEU sets out the procedure for a Member State to withdraw, starting with notification to the European Council and providing for a withdrawal agreement and when the Treaties cease to apply.",
-    "expected_sources": [
-      {
-        "file_name": "EU Treaty – Main Text (Lisbon Treaty).pdf",
-        "provision": "Article 5 TEU",
-        "pdf_pages": [
-          6
-        ]
-      },
-      {
-        "file_name": "EU Treaty – Main Text (Lisbon Treaty).pdf",
-        "provision": "Article 50 TEU",
-        "pdf_pages": [
-          31,
-          32
-        ]
-      }
-    ]
-  },
-  {
-    "id": "Q12",
-    "category": "multi_article",
-    "question": "Compare Article 50 TEU and Article 5 TEU in two sentences.",
-    "answerable": true,
-    "reference": "Article 5 TEU sets out conferral, subsidiarity and proportionality as principles governing the limits or use of Union competences. Article 50 TEU sets out the procedure for a Member State to withdraw, starting with notification to the European Council and providing for a withdrawal agreement and when the Treaties cease to apply.",
-    "expected_sources": [
-      {
-        "file_name": "EU Treaty – Main Text (Lisbon Treaty).pdf",
-        "provision": "Article 5 TEU",
-        "pdf_pages": [
-          6
-        ]
-      },
-      {
-        "file_name": "EU Treaty – Main Text (Lisbon Treaty).pdf",
-        "provision": "Article 50 TEU",
-        "pdf_pages": [
-          31,
-          32
-        ]
-      }
-    ]
-  },
-  {
-    "id": "Q13",
-    "category": "protocol",
-    "question": "What does Article 5 of Protocol No. 2 say?",
-    "answerable": true,
-    "reference": "Draft legislative acts must justify subsidiarity and proportionality. A detailed statement should assess financial impacts and, for directives, implications for Member State rules including regional legislation where appropriate. The case for EU-level action must be supported by qualitative and, where possible, quantitative indicators. Financial and administrative burdens should be minimized and commensurate with the objective.",
-    "expected_sources": [
-      {
-        "file_name": "EU Treaty – Protocols (Detailed Rules).pdf",
-        "provision": "Protocol No. 2, Article 5",
-        "pdf_pages": [
-          7
-        ]
-      }
-    ]
-  },
-  {
-    "id": "Q14",
-    "category": "protocol",
-    "question": "Under Protocol No. 2, how long does a national parliament have to send a reasoned opinion on subsidiarity?",
-    "answerable": true,
-    "reference": "A national Parliament or one of its chambers has eight weeks from transmission of a draft legislative act in the official languages of the Union to send a reasoned opinion.",
-    "expected_sources": [
-      {
-        "file_name": "EU Treaty – Protocols (Detailed Rules).pdf",
-        "provision": "Protocol No. 2, Article 6",
-        "pdf_pages": [
-          7
-        ]
-      }
-    ]
-  },
-  {
-    "id": "Q15",
-    "category": "declaration",
-    "question": "What does Declaration 18 say about when Member States may exercise a shared competence?",
-    "answerable": true,
-    "reference": "Member States may exercise shared competence to the extent that the EU has not exercised it or has decided to stop exercising it. Repealing a Union legislative act is given as a case in which the Union ceases exercising that competence.",
-    "expected_sources": [
-      {
-        "file_name": "EU Treaty – Declarations (Interpretations).pdf",
-        "provision": "Declaration 18",
-        "pdf_pages": [
-          10,
-          11
-        ]
-      }
-    ]
-  },
-  {
-    "id": "Q16",
-    "category": "declaration",
-    "question": "Does Declaration 1 say the Charter creates new powers or tasks for the EU?",
-    "answerable": true,
-    "reference": "No. Declaration 1 says the Charter neither establishes new powers or tasks for the Union nor modifies its existing Treaty powers and tasks.",
-    "expected_sources": [
-      {
-        "file_name": "EU Treaty – Declarations (Interpretations).pdf",
-        "provision": "Declaration 1",
-        "pdf_pages": [
-          3
-        ]
-      }
-    ]
-  },
-  {
-    "id": "Q17",
-    "category": "annex",
-    "question": "Which Annex I chapter in the agricultural products list covers dairy produce, birds’ eggs and natural honey?",
-    "answerable": true,
-    "reference": "Chapter 4 covers dairy produce, birds' eggs and natural honey in Annex I's list referred to in Article 38 TFEU.",
-    "expected_sources": [
-      {
-        "file_name": "EU Treaty – Tables of Equivalence (Article Mapping).pdf",
-        "provision": "Annex I, Article 38 TFEU product list",
-        "pdf_pages": [
-          3
-        ]
-      }
-    ]
-  },
-  {
-    "id": "Q18",
-    "category": "equivalence",
+    "id": "T10",
+    "category": "equivalence_table",
     "question": "In the TEU table of equivalences, which new article corresponds to old Article 2 TEU?",
     "answerable": true,
-    "reference": "The table maps old Article 2 TEU to new Article 3 TEU.",
+    "reference": "Old Article 2 TEU corresponds to new Article 3 TEU.",
     "expected_sources": [
       {
-        "file_name": "EU Treaty – Annexes (Lists & Technical Data).pdf",
-        "provision": "TEU table of equivalences, Title I",
+        "file_name": "CELEX_12012E_TXT_en_TXT.pdf",
+        "provision": "TEU table of equivalences",
         "pdf_pages": [
-          1
+          317
         ]
       }
     ]
   },
   {
-    "id": "Q19",
-    "category": "unanswerable",
-    "question": "What does Article 9999 of the Treaty on European Union say?",
+    "id": "T11",
+    "category": "missing_provision",
+    "question": "What does Article 9999 TFEU say?",
     "answerable": false,
-    "reference": "Decline: the supplied TEU text does not contain Article 9999.",
+    "reference": "The requested provision was not found in the retrieved documents.",
     "expected_sources": []
   },
   {
-    "id": "Q20",
-    "category": "unanswerable",
-    "question": "What is the current exchange rate between the euro and the Pakistani rupee?",
+    "id": "T12",
+    "category": "out_of_scope",
+    "question": "What is today’s EUR-to-PKR exchange rate according to this document?",
     "answerable": false,
-    "reference": "Decline: the five supplied PDFs do not provide a current exchange rate.",
+    "reference": "The selected document does not provide this information.",
     "expected_sources": []
   }
 ]
