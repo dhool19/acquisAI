@@ -114,6 +114,22 @@ def normalize_citations(answer: str, chunks: list[dict]) -> str:
 
         return "".join(f"[{source_id}]" for source_id in dict.fromkeys(source_ids))
 
+    def move_parenthetical_citation(match: re.Match) -> str:
+        label, source_id = match.groups()
+        source_id = source_id.upper()
+
+        if source_id not in valid_ids:
+            return match.group(0)
+
+        return f"({label.rstrip()}) [{source_id}]"
+
+    answer = re.sub(
+        r"\(([^()\n]+),\s*(S[1-9]\d*)\s*\)",
+        move_parenthetical_citation,
+        answer,
+        flags=re.IGNORECASE,
+    )
+
     return re.sub(r"\[(S[1-9]\d*[^\[\]\n]*)\]", replace_group, answer)
 
 
@@ -132,7 +148,7 @@ def format_sources(
     cited_numbers = dict.fromkeys(re.findall(r"\[S([1-9]\d*)\]", answer))
     sources = []
 
-    for number in cited_numbers:
+    for number in sorted(cited_numbers, key=int):
         index = int(number) - 1
         if index >= len(chunks):
             continue
@@ -147,6 +163,32 @@ def format_sources(
         )
 
     return sources
+
+
+def renumber_citations(
+    answer: str,
+    sources: list[dict],
+) -> tuple[str, list[dict]]:
+    citation_pattern = r"\[(S[1-9]\d*)\]"
+    sources_by_id = {source["source_id"]: source for source in sources}
+
+    cited_ids = dict.fromkeys(re.findall(citation_pattern, answer))
+    ordered_ids = [source_id for source_id in cited_ids if source_id in sources_by_id]
+    new_ids = {
+        source_id: str(number) for number, source_id in enumerate(ordered_ids, start=1)
+    }
+
+    def replace_citation(match: re.Match) -> str:
+        new_id = new_ids.get(match.group(1))
+        return f"[{new_id}]" if new_id else match.group(0)
+
+    numbered_answer = re.sub(citation_pattern, replace_citation, answer)
+    numbered_sources = [
+        {**sources_by_id[source_id], "source_id": new_ids[source_id]}
+        for source_id in ordered_ids
+    ]
+
+    return numbered_answer, numbered_sources
 
 
 def format_chunk_for_prompt(
@@ -284,10 +326,11 @@ def ask_question(
         question=question,
         draft=draft,
     )
-    answer = generate_answer(review_prompt)
 
+    answer = generate_answer(review_prompt)
     answer = normalize_citations(answer, retrieved_chunks)
     sources = format_sources(retrieved_chunks, answer)
+    answer, sources = renumber_citations(answer, sources)
 
     return {
         "question": question,

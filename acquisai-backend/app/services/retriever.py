@@ -97,66 +97,36 @@ def _hybrid_query(question, question_embedding, n_results):
     }
 
 
-def _find_pages_for_articles(article_numbers, is_protocol):
-    """Uses BM25 + ChromaDB fallback to locate exact pages."""
-    records, keyword_index = _load_keyword_index()
-    if keyword_index is None:
-        return []
+def _find_article_chunks(article_numbers, target_file, n_results):
+    records, _ = _load_keyword_index()
+    documents = []
+    metadatas = []
+    selected_ids = set()
 
-    target_file = PROTOCOL_FILE if is_protocol else MAIN_TREATY_FILE
-    found_pages = []
+    for number in article_numbers:
+        heading = re.compile(
+            rf"^[ \t]*Article[ \t]+{re.escape(number)}[ \t]*$",
+            re.IGNORECASE | re.MULTILINE,
+        )
 
-    valid_indexes = [
-        i
-        for i, meta in enumerate(records["metadatas"])
-        if meta.get("file_name") == target_file
-    ]
-
-    if not valid_indexes:
-        print(f"ERROR: No documents found for file: {target_file}")
-        return []
-
-    for num in article_numbers:
-        query = f"Article {num}"
-        scores = keyword_index.get_scores(_tokenize(query))
-        sorted_valid = sorted(valid_indexes, key=lambda i: scores[i], reverse=True)
-
-        matched = False
-        for idx in sorted_valid[:5]:
-            if scores[idx] <= 0:
+        for chunk_id, text, metadata in zip(
+            records["ids"], records["documents"], records["metadatas"]
+        ):
+            if metadata.get("file_name") != target_file:
                 continue
-            doc = records["documents"][idx]
+            if not heading.search(text):
+                continue
 
-            if re.search(rf"Article\s+{num}\b", doc, re.IGNORECASE):
-                page = records["metadatas"][idx].get("page_number")
-                if page is not None and page not in found_pages:
-                    found_pages.append(page)
-                    print(
-                        f"BM25 Matched Article {num} on Page {page} (Score: {scores[idx]:.2f})"
-                    )
-                matched = True
-                break
+            if chunk_id not in selected_ids:
+                selected_ids.add(chunk_id)
+                documents.append(text)
+                metadatas.append(metadata)
+            break
 
-        if not matched:
-            print(f"BM25 failed for Article {num}. Falling back to ChromaDB $contains.")
+        if len(documents) >= n_results:
+            break
 
-            fallback_results = collection.get(
-                where={"file_name": target_file},
-                where_document={"$contains": f"Article {num}"},
-                include=["documents", "metadatas"],
-            )
-
-            for doc, meta in zip(
-                fallback_results["documents"], fallback_results["metadatas"]
-            ):
-                if re.search(rf"Article\s+{num}\b", doc, re.IGNORECASE):
-                    page = meta.get("page_number")
-                    if page is not None and page not in found_pages:
-                        found_pages.append(page)
-                        print(f"ChromaDB Fallback Matched Article {num} on Page {page}")
-                    break
-
-    return found_pages
+    return {"documents": [documents], "metadatas": [metadatas]}
 
 
 def _query_protocol_articles(article_numbers, protocol_number, n_results):
@@ -215,6 +185,19 @@ def retrieve_context(question: str, n_results: int = RETRIEVAL_TOP_K):
         and re.search(r"\bTEU\b", question, re.IGNORECASE)
         and not re.search(r"\bTFEU\b", question, re.IGNORECASE)
     )
+
+    protocol_article_pairs = list(
+        dict.fromkeys(
+            (article.lower(), int(protocol))
+            for article, protocol in re.findall(
+                r"\barticle\s+(\d+[a-z]?)\b\s+(?:in|of|under)\s+"
+                r"protocol\s+(?:(?:no\.?|number)\s*)?(\d+)\b",
+                question,
+                re.IGNORECASE,
+            )
+        )
+    )
+
     if is_teu_equivalence_query:
         results = _query(
             question_embedding,
@@ -226,6 +209,19 @@ def retrieve_context(question: str, n_results: int = RETRIEVAL_TOP_K):
                 ]
             },
         )
+
+    elif protocol_article_pairs:
+        results = {"documents": [[]], "metadatas": [[]]}
+
+        for article, protocol in protocol_article_pairs[:n_results]:
+            match = _query_protocol_articles(
+                article_numbers=[article],
+                protocol_number=protocol,
+                n_results=1,
+            )
+            results["documents"][0].extend(match["documents"][0])
+            results["metadatas"][0].extend(match["metadatas"][0])
+
     elif article_numbers and protocol_match:
         results = _query_protocol_articles(
             article_numbers=article_numbers,
@@ -233,50 +229,13 @@ def retrieve_context(question: str, n_results: int = RETRIEVAL_TOP_K):
             n_results=n_results,
         )
     elif article_numbers:
-        print(f"RUNNING SMART FILTER FOR: {article_numbers}")
-
-        target_pages = _find_pages_for_articles(article_numbers, is_protocol)
-
-        if target_pages:
-            print(f"FOUND TARGET PAGES: {target_pages}")
-
-            where_filter = {
-                "$and": [
-                    {"file_name": PROTOCOL_FILE if is_protocol else MAIN_TREATY_FILE},
-                    {"page_number": {"$in": target_pages}},
-                ]
-            }
-            results = _query(question_embedding, n_results, where=where_filter)
-        else:
-            results = {"documents": [[]]}
-
-        if not _has_results(results):
-            print("PAGE LOOKUP FAILED - FALLING BACK TO SUBSTRING SEARCH")
-            if len(article_numbers) > 1:
-                fallback_doc_filter = {
-                    "$or": [{"$contains": f"Article {num}"} for num in article_numbers]
-                }
-            else:
-                fallback_doc_filter = {"$contains": f"Article {article_numbers[0]}"}
-
-            fallback_where = {
-                "file_name": PROTOCOL_FILE if is_protocol else MAIN_TREATY_FILE
-            }
-
-            results = _query(
-                question_embedding,
-                n_results,
-                where=fallback_where,
-                where_document=fallback_doc_filter,
-            )
-
-            if not _has_results(results):
-                print("FILE FILTER FAILED - FALLING BACK TO GLOBAL")
-                results = _query(
-                    question_embedding, n_results, where_document=fallback_doc_filter
-                )
+        target_file = PROTOCOL_FILE if is_protocol else MAIN_TREATY_FILE
+        results = _find_article_chunks(
+            article_numbers=article_numbers,
+            target_file=target_file,
+            n_results=n_results,
+        )
     else:
-        print("RUNNING NORMAL SEARCH (HYBRID)")
         results = _hybrid_query(question, question_embedding, n_results)
 
     chunks = []

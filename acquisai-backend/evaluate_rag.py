@@ -16,7 +16,7 @@ from statistics import mean
 from urllib.request import Request, urlopen
 
 DEFAULT_DATASET = Path(__file__).with_name("evaluation_questions.json")
-CITATION = re.compile(r"\[(S[1-9]\d*)\]")
+CITATION = re.compile(r"\[([1-9]\d*)\]")
 REFERENCE_ID = re.compile(
     r"^\s*Reference ID:\s*(S[1-9]\d*)\s*$",
     re.MULTILINE,
@@ -51,13 +51,12 @@ def split_context(context):
     return [chunk.strip() for chunk in context.split("\n\n---\n\n") if chunk.strip()]
 
 
-def check_citation_ids(answer, chunks, sources):
-    cited = set(CITATION.findall(answer))
-    retrieved = {
-        match.group(1) for chunk in chunks if (match := REFERENCE_ID.search(chunk))
-    }
-    cards = {source.get("source_id") for source in sources}
-    return bool(cited) and cited == cards and cited <= retrieved
+def check_citation_ids(answer, sources):
+    cited_ids = list(dict.fromkeys(CITATION.findall(answer)))
+    card_ids = [str(source["source_id"]) for source in sources]
+    expected_ids = [str(number) for number in range(1, len(cited_ids) + 1)]
+
+    return bool(cited_ids) and cited_ids == card_ids == expected_ids
 
 
 async def evaluate(args, cases, faithfulness=None, context_recall=None):
@@ -88,7 +87,7 @@ async def evaluate(args, cases, faithfulness=None, context_recall=None):
             retrieved_contexts=chunks,
             sources=sources,
             abstention_detected=abstained,
-            citation_ids_match=check_citation_ids(answer, chunks, sources),
+            citation_ids_match=check_citation_ids(answer, sources),
         )
 
         if not case["answerable"]:
