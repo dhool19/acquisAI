@@ -247,6 +247,11 @@ def retrieve_context(question: str, n_results: int = RETRIEVAL_TOP_K):
                     "source": metadata.get("source", "unknown"),
                     "file_name": metadata.get("file_name", "unknown"),
                     "page_number": metadata.get("page_number", "unknown"),
+                    **{
+                        key: metadata[key]
+                        for key in ("page_start", "page_end")
+                        if key in metadata
+                    },
                     "chunk_index": metadata.get("chunk_index", "unknown"),
                     "provision_id": metadata.get("provision_id", "unknown"),
                 }

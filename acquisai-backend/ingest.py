@@ -11,6 +11,7 @@ from app.core.config import (
     EMBEDDING_MODEL_NAME,
     CHUNK_SIZE,
     PROTOCOL_FILE,
+    MAIN_TREATY_FILE,
 )
 
 model = SentenceTransformer(EMBEDDING_MODEL_NAME)
@@ -24,6 +25,15 @@ except Exception:
 
 collection = client.create_collection(name=COLLECTION_NAME)
 PROTOCOL_HEADING = re.compile(r"(?im)^[ \t]*PROTOCOL\s*\(\s*No\.?\s*(\d+)\s*\)")
+
+ARTICLE_HEADING = re.compile(
+    r"^[ \t]*Article[ \t]+(\d+[a-z]?)[ \t]*$",
+    re.IGNORECASE | re.MULTILINE,
+)
+OFFICIAL_JOURNAL_LINE = re.compile(
+    r"^[^\n]*Official Journal of the European Union[^\n]*$",
+    re.MULTILINE,
+)
 
 
 def clean_text(text: str) -> str:
@@ -97,6 +107,36 @@ def get_pdf_files(data_dir: str):
     ]
 
 
+def article_passages(full_text, page_map):
+    headings = list(ARTICLE_HEADING.finditer(full_text))
+
+    for index, heading in enumerate(headings):
+        start = heading.start()
+        end = (
+            headings[index + 1].start() if index + 1 < len(headings) else len(full_text)
+        )
+
+        article_text = full_text[start:end]
+        article_pages = [
+            page["page_number"]
+            for page in page_map
+            if page["start"] < end
+            and start < page["end"]
+            and OFFICIAL_JOURNAL_LINE.sub(
+                "",
+                full_text[max(start, page["start"]) : min(end, page["end"])],
+            ).strip()
+        ]
+
+        if article_pages:
+            yield OFFICIAL_JOURNAL_LINE.sub("", article_text).strip(), {
+                "article_number": heading.group(1).lower(),
+                "page_number": article_pages[0],
+                "page_start": article_pages[0],
+                "page_end": article_pages[-1],
+            }
+
+
 def ingest():
     """Ingest all PDFs in DATA_PATH into the vector collection.
 
@@ -164,7 +204,12 @@ def ingest():
         else:
             chunks = chunk_text(full_text, chunk_size=CHUNK_SIZE)
 
-        for chunk_index, chunk in enumerate(chunks):
+        if file_name == MAIN_TREATY_FILE:
+            passages = list(article_passages(full_text, page_map))
+        else:
+            passages = [(chunk, {}) for chunk in chunks]
+
+        for chunk_index, (chunk, article_metadata) in enumerate(passages):
             embedding = model.encode(chunk).tolist()
             chunk_start = full_text.find(chunk)
             page_number = "unknown"
@@ -187,6 +232,12 @@ def ingest():
                 "chunk_index": chunk_index,
                 "provision_id": provision_id,
             }
+
+            if article_metadata:
+                metadata.update(article_metadata)
+                metadata["provision_id"] = (
+                    f"{prefix}:{article_metadata['article_number']}"
+                )
 
             if file_name == PROTOCOL_FILE:
                 heading = PROTOCOL_HEADING.search(chunk)
