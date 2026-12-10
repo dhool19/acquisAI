@@ -9,6 +9,7 @@ from app.core.config import (
     CHROMA_DB_PATH,
     COLLECTION_NAME,
     EMBEDDING_MODEL_NAME,
+    UPLOAD_COLLECTION_NAME,
 )
 
 model = SentenceTransformer(EMBEDDING_MODEL_NAME)
@@ -62,7 +63,7 @@ def get_pdf_files(data_dir: str):
     return [
         os.path.join(data_dir, file)
         for file in os.listdir(data_dir)
-        if file.lower().endswith(".pdf")
+        if file.lower().endswith(".pdf") and not file.startswith("upload_")
     ]
 
 
@@ -207,6 +208,11 @@ def choose_passages(full_text, page_map, pages):
 def get_collection():
     client = chromadb.PersistentClient(path=CHROMA_DB_PATH)
     return client.get_or_create_collection(name=COLLECTION_NAME)
+
+
+def get_upload_collection():
+    client = chromadb.PersistentClient(path=CHROMA_DB_PATH)
+    return client.get_or_create_collection(name=UPLOAD_COLLECTION_NAME)
 
 
 def ingest_pdf(

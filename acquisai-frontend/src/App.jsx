@@ -137,7 +137,7 @@ function App() {
             value={activeDocumentId || ""}
             onChange={(e) => setActiveDocumentId(e.target.value || null)}
           >
-            <option value="">Built-in EU Treaties (Default)</option>
+            <option value="">EU Treaties (Default)</option>
             {documents.map((doc) => (
               <option key={doc.document_id} value={doc.document_id}>
                 {doc.file_name}

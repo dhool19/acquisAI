@@ -19,12 +19,16 @@ from app.core.config import (
 
 model = SentenceTransformer(EMBEDDING_MODEL_NAME)
 client = chromadb.PersistentClient(path=CHROMA_DB_PATH)
-collection = client.get_or_create_collection(name=COLLECTION_NAME)
+
+
+def _default_collection():
+    """Bundled collection used when callers dont pass one."""
+    return client.get_or_create_collection(name=COLLECTION_NAME)
+
 
 _ARTICLE_RE = re.compile(r"\b(?:article|art\.?)\s+(\d+[a-z]?)\b", re.IGNORECASE)
 _PROTOCOL_RE = re.compile(
-    r"\bprotocol\s+(?:(?:no\.?|number)\s*)?(\d+|[ivxlcdm]+)\b",
-    re.IGNORECASE,
+    r"\bprotocol\s+(?:(?:no\.?|number)\s*)?(\d+|[ivxlcdm]+)\b", re.IGNORECASE
 )
 _PAIR_RE = re.compile(
     r"\b(?:article|art\.?)\s+(\d+[a-z]?)\b"
@@ -84,7 +88,7 @@ _ROMAN = {
 }
 
 
-def _to_protocol_number(value: str) -> int | None:
+def _to_protocol_number(value: str):
     value = value.strip().lower()
     if value.isdigit():
         return int(value)
@@ -106,15 +110,12 @@ def _tokenize(text):
 
 @lru_cache(maxsize=1)
 def _discover_document_ids() -> dict:
-    """Best-effort discovery of TEU/TFEU document_ids from the collection.
-
-    Prefers config values; otherwise matches document_id substrings.
-    """
+    """Best-effort discovery of TEU/TFEU document_ids from the bundled collection."""
     discovered = {"teu": TEU_DOCUMENT_ID, "tfeu": TFEU_DOCUMENT_ID}
     if discovered["teu"] and discovered["tfeu"]:
         return discovered
 
-    records = collection.get(include=["metadatas"])
+    records = _default_collection().get(include=["metadatas"])
     ids = {m.get("document_id") for m in records["metadatas"] if m.get("document_id")}
 
     def _find(*needles):
@@ -144,7 +145,7 @@ def _resolve_document_scope(question, document_id=None):
     return ids["teu"] if mentions_teu else ids["tfeu"]
 
 
-def _query(question_embedding, n_results, where=None):
+def _query(collection, question_embedding, n_results, where=None):
     kwargs = dict(
         query_embeddings=[question_embedding],
         n_results=n_results,
@@ -155,7 +156,7 @@ def _query(question_embedding, n_results, where=None):
     return collection.query(**kwargs)
 
 
-def _get_by_metadata(where, limit):
+def _get_by_metadata(collection, where, limit):
     records = collection.get(where=where, include=["documents", "metadatas"])
     return {
         "documents": [records["documents"][:limit]],
@@ -163,10 +164,10 @@ def _get_by_metadata(where, limit):
     }
 
 
-def _find_articles(article_numbers, document_id, n_results):
+def _find_articles(collection, article_numbers, document_id, n_results):
     documents, metadatas, seen = [], [], set()
-
     for number in article_numbers:
+        records = None
         for where in (
             {
                 "$and": [
@@ -180,7 +181,6 @@ def _find_articles(article_numbers, document_id, n_results):
             records = collection.get(where=where, include=["documents", "metadatas"])
             if records["documents"]:
                 break
-
         for doc, meta in zip(records["documents"], records["metadatas"]):
             key = (meta.get("document_id"), meta.get("chunk_index"))
             if key in seen:
@@ -204,7 +204,9 @@ def _find_articles(article_numbers, document_id, n_results):
     return {"documents": [documents], "metadatas": [metadatas]}
 
 
-def _find_protocol_articles(article_numbers, protocol_number, document_id, n_results):
+def _find_protocol_articles(
+    collection, article_numbers, protocol_number, document_id, n_results
+):
     documents, metadatas, seen = [], [], set()
     for number in article_numbers:
         where = {
@@ -229,7 +231,7 @@ def _find_protocol_articles(article_numbers, protocol_number, document_id, n_res
     return {"documents": [documents], "metadatas": [metadatas]}
 
 
-def _find_ambiguous_articles(article_numbers):
+def _find_ambiguous_articles(collection, article_numbers):
     matches = []
     for number in article_numbers:
         records = collection.get(
@@ -251,21 +253,24 @@ def _find_ambiguous_articles(article_numbers):
     return matches
 
 
-@lru_cache(maxsize=8)
-def _load_keyword_index(document_id=None):
+@lru_cache(maxsize=16)
+def _load_keyword_index(collection_name, document_id=None):
+    coll = client.get_or_create_collection(name=collection_name)
     where = {"document_id": document_id} if document_id else None
-    records = collection.get(where=where, include=["documents", "metadatas"])
+    records = coll.get(where=where, include=["documents", "metadatas"])
     documents = records["documents"]
     if not documents:
         return records, None
     return records, BM25Okapi([_tokenize(text) for text in documents])
 
 
-def _hybrid_query(question, question_embedding, n_results, document_id=None):
+def _hybrid_query(
+    collection, question, question_embedding, n_results, document_id=None
+):
     candidate_limit = max(20, n_results)
     where = {"document_id": document_id} if document_id else None
-    vector = _query(question_embedding, candidate_limit, where=where)
-    records, keyword_index = _load_keyword_index(document_id)
+    vector = _query(collection, question_embedding, candidate_limit, where=where)
+    records, keyword_index = _load_keyword_index(collection.name, document_id)
 
     candidates, scores = {}, defaultdict(float)
 
@@ -304,8 +309,12 @@ def _hybrid_query(question, question_embedding, n_results, document_id=None):
 
 
 def retrieve_context(
-    question: str, n_results: int = RETRIEVAL_TOP_K, document_id: str = None
+    question: str,
+    n_results: int = RETRIEVAL_TOP_K,
+    document_id: str = None,
+    collection=None,
 ):
+    active = collection or _default_collection()
     question_embedding = model.encode(question).tolist()
 
     article_numbers = list(
@@ -334,7 +343,7 @@ def retrieve_context(
 
     is_upload_query = False
     if scope:
-        check = collection.get(
+        check = active.get(
             where={"$and": [{"document_id": scope}, {"is_upload": True}]}, limit=1
         )
         is_upload_query = bool(check["ids"])
@@ -342,11 +351,14 @@ def retrieve_context(
     results = None
 
     if is_equivalence_query and not document_id:
-        tagged = _get_by_metadata({"passage_type": PASSAGE_TYPE_EQUIVALENCE}, n_results)
+        tagged = _get_by_metadata(
+            active, {"passage_type": PASSAGE_TYPE_EQUIVALENCE}, n_results
+        )
         if _has_results(tagged):
             results = tagged
         else:
             results = _query(
+                active,
                 question_embedding,
                 n_results,
                 where={"file_name": EQUIVALENCE_TABLE_FILE},
@@ -354,7 +366,9 @@ def retrieve_context(
 
     elif protocol_article_pairs:
         if scope is None:
-            options = _find_ambiguous_articles([a for a, _ in protocol_article_pairs])
+            options = _find_ambiguous_articles(
+                active, [a for a, _ in protocol_article_pairs]
+            )
             scoped_options = [
                 o
                 for o in options
@@ -374,13 +388,15 @@ def retrieve_context(
 
         results = {"documents": [[]], "metadatas": [[]]}
         for article, protocol in protocol_article_pairs[:n_results]:
-            match = _find_protocol_articles([article], protocol, scope, n_results=1)
+            match = _find_protocol_articles(
+                active, [article], protocol, scope, n_results=1
+            )
             results["documents"][0].extend(match["documents"][0])
             results["metadatas"][0].extend(match["metadatas"][0])
 
     elif article_numbers and protocol_number is not None:
         if scope is None:
-            options = _find_ambiguous_articles(article_numbers)
+            options = _find_ambiguous_articles(active, article_numbers)
             scoped_options = [
                 o for o in options if o["protocol_number"] == protocol_number
             ]
@@ -395,14 +411,13 @@ def retrieve_context(
                 ]
             if distinct_docs:
                 scope = distinct_docs.pop()
-
         results = _find_protocol_articles(
-            article_numbers, protocol_number, scope, n_results
+            active, article_numbers, protocol_number, scope, n_results
         )
 
     elif article_numbers:
         if scope is None:
-            options = _find_ambiguous_articles(article_numbers)
+            options = _find_ambiguous_articles(active, article_numbers)
             distinct = {(o["document_id"], o["protocol_number"]) for o in options}
             if len(distinct) > 1:
                 return [
@@ -414,17 +429,16 @@ def retrieve_context(
                 ]
             if distinct:
                 scope = distinct.pop()[0]
-
-        results = _find_articles(article_numbers, scope, n_results)
+        results = _find_articles(active, article_numbers, scope, n_results)
 
     else:
         results = _hybrid_query(
-            question, question_embedding, n_results, document_id=scope
+            active, question, question_embedding, n_results, document_id=scope
         )
 
     if not _has_results(results):
         results = _hybrid_query(
-            question, question_embedding, n_results, document_id=scope
+            active, question, question_embedding, n_results, document_id=scope
         )
 
     chunks = []
@@ -441,12 +455,7 @@ def retrieve_context(
                     "page_number": metadata.get("page_number", "unknown"),
                     **{
                         k: metadata[k]
-                        for k in (
-                            "page_start",
-                            "page_end",
-                            "article_number",
-                            "protocol_number",
-                        )
+                        for k in ("page_start", "page_end")
                         if k in metadata
                     },
                     "chunk_index": metadata.get("chunk_index", "unknown"),

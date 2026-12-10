@@ -6,10 +6,10 @@ import tempfile
 from fastapi import APIRouter, File, HTTPException, UploadFile
 
 from app.core.prompts import build_rag_prompt, build_review_prompt
-from app.core.config import DATA_PATH, RETRIEVAL_TOP_K
+from app.core.config import RETRIEVAL_TOP_K, UPLOAD_PATH
 from app.services.openai_service import generate_answer
 from app.services.retriever import retrieve_context
-from ingest import ingest_pdf, get_collection
+from ingest import ingest_pdf, get_collection, get_upload_collection
 from app.api.schemas import QuestionRequest
 from app.services.answer_service import (
     is_small_talk,
@@ -34,20 +34,20 @@ async def upload_document(file: UploadFile = File(...)):
         raise HTTPException(status_code=400, detail="Only PDF files are supported.")
 
     original_name = os.path.basename(file.filename)
-
     document_id = f"upload_{uuid.uuid4().hex}"
 
-    os.makedirs(DATA_PATH, exist_ok=True)
+    os.makedirs(UPLOAD_PATH, exist_ok=True)
+    dest_path = os.path.join(UPLOAD_PATH, f"{document_id}.pdf")
 
-    dest_path = os.path.join(DATA_PATH, f"{document_id}.pdf")
-
-    with tempfile.NamedTemporaryFile(delete=False, suffix=".pdf", dir=DATA_PATH) as tmp:
+    with tempfile.NamedTemporaryFile(
+        delete=False, suffix=".pdf", dir=UPLOAD_PATH
+    ) as tmp:
         shutil.copyfileobj(file.file, tmp)
         tmp_path = tmp.name
 
     try:
         shutil.move(tmp_path, dest_path)
-        collection = get_collection()
+        collection = get_upload_collection()
         count = ingest_pdf(
             dest_path,
             collection,
@@ -92,10 +92,14 @@ def ask_question(
             "sources": [],
         }
 
+    is_upload = bool(request.document_id and request.document_id.startswith("upload_"))
+    active_collection = get_upload_collection() if is_upload else get_collection()
+
     retrieved_chunks = retrieve_context(
         question=question,
         n_results=RETRIEVAL_TOP_K,
         document_id=request.document_id,
+        collection=active_collection,
     )
 
     if (
@@ -175,7 +179,7 @@ def list_documents():
     excludes built-in treaties.
     """
 
-    collection = get_collection()
+    collection = get_upload_collection()
     records = collection.get(where={"is_upload": True}, include=["metadatas"])
 
     docs = {}
