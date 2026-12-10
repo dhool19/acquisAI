@@ -1,12 +1,18 @@
+import os
 import re
+import uuid
+import shutil
+import tempfile
 from typing import List
-from fastapi import APIRouter
+
+from fastapi import APIRouter, File, HTTPException, UploadFile
 from pydantic import BaseModel, Field
 
 from app.core.prompts import build_rag_prompt, build_review_prompt
-from app.core.config import RETRIEVAL_TOP_K
+from app.core.config import DATA_PATH, RETRIEVAL_TOP_K
 from app.services.openai_service import generate_answer
 from app.services.retriever import retrieve_context
+from ingest import ingest_pdf, get_collection
 
 router = APIRouter()
 
@@ -21,6 +27,7 @@ class QuestionRequest(BaseModel):
         min_length=1,
         max_length=1000,
     )
+    document_id: str | None = None
 
 
 def is_small_talk(question: str) -> bool:
@@ -86,15 +93,15 @@ def normalize_citations(answer: str, chunks: list[dict]) -> str:
     """
 
     answer = re.sub(
-        r"\(\s*Reference\s+ID\s*:\s*(S\d+)\s*\)",
+        r"\[\s*Reference\s+ID\s*:\s*(S\d+)\s*\]",
         lambda match: f"[{match.group(1).upper()}]",
         answer,
         flags=re.IGNORECASE,
     )
 
     answer = re.sub(
-        r",\s*Reference\s+ID\s*:\s*(S\d+)\s*\)",
-        lambda match: f") [{match.group(1).upper()}]",
+        r"\(\s*Reference\s+ID\s*:\s*(S\d+)\s*\)",
+        lambda match: f"[{match.group(1).upper()}]",
         answer,
         flags=re.IGNORECASE,
     )
@@ -232,6 +239,7 @@ def format_chunk_for_prompt(
     chapter_number = chunk.get("chapter_number")
     section_number = chunk.get("section_number")
     article_number = chunk.get("article_number")
+    protocol_number = chunk.get("protocol_number")
 
     if title_number:
         metadata_lines.append(f"Title: {title_number}")
@@ -241,6 +249,9 @@ def format_chunk_for_prompt(
 
     if section_number:
         metadata_lines.append(f"Section: {section_number}")
+
+    if protocol_number:
+        metadata_lines.append(f"Protocol: {protocol_number}")
 
     if article_number:
         metadata_lines.append(f"Article: {article_number}")
@@ -279,6 +290,51 @@ def build_context_text(
     return "\n\n---\n\n".join(formatted_chunks)
 
 
+@router.post("/upload")
+async def upload_document(file: UploadFile = File(...)):
+    if not file.filename or not file.filename.lower().endswith(".pdf"):
+        raise HTTPException(status_code=400, detail="Only PDF files are supported.")
+
+    original_name = os.path.basename(file.filename)
+
+    document_id = f"upload_{uuid.uuid4().hex}"
+
+    os.makedirs(DATA_PATH, exist_ok=True)
+
+    dest_path = os.path.join(DATA_PATH, f"{document_id}.pdf")
+
+    with tempfile.NamedTemporaryFile(delete=False, suffix=".pdf", dir=DATA_PATH) as tmp:
+        shutil.copyfileobj(file.file, tmp)
+        tmp_path = tmp.name
+
+    try:
+        shutil.move(tmp_path, dest_path)
+        collection = get_collection()
+        count = ingest_pdf(
+            dest_path,
+            collection,
+            is_upload=True,
+            document_id=document_id,
+            display_name=original_name,
+        )
+    except Exception as exc:
+        if os.path.exists(tmp_path):
+            os.unlink(tmp_path)
+        raise HTTPException(status_code=500, detail=f"Ingestion failed: {exc}") from exc
+
+    if count == 0:
+        raise HTTPException(
+            status_code=422,
+            detail="No extractable text was found in the uploaded PDF.",
+        )
+
+    return {
+        "document_id": document_id,
+        "file_name": original_name,
+        "chunks_indexed": count,
+    }
+
+
 @router.post("/ask")
 def ask_question(
     request: QuestionRequest,
@@ -301,7 +357,27 @@ def ask_question(
     retrieved_chunks = retrieve_context(
         question=question,
         n_results=RETRIEVAL_TOP_K,
+        document_id=request.document_id,
     )
+
+    if (
+        retrieved_chunks
+        and isinstance(retrieved_chunks, list)
+        and retrieved_chunks[0].get("needs_clarification")
+    ):
+        clarification = retrieved_chunks[0]
+        return {
+            "question": question,
+            "context": "",
+            "answer": (
+                "That article appears in more than one document or protocol. "
+                "Which one did you mean?"
+            ),
+            "sources": [],
+            "needs_clarification": True,
+            "clarification_reason": clarification.get("reason"),
+            "options": clarification.get("options", []),
+        }
 
     if not retrieved_chunks:
         return {
@@ -312,6 +388,19 @@ def ask_question(
             ),
             "sources": [],
         }
+
+    unique_chunks = {}
+
+    for chunk in retrieved_chunks:
+        text = " ".join(chunk["text"].split())
+        key = (
+            chunk.get("document_id") or chunk.get("file_name"),
+            tuple(get_page_numbers(chunk)),
+            text,
+        )
+        unique_chunks.setdefault(key, chunk)
+
+    retrieved_chunks = list(unique_chunks.values())
 
     context_text = build_context_text(retrieved_chunks)
 
@@ -338,3 +427,18 @@ def ask_question(
         "answer": answer,
         "sources": sources,
     }
+
+
+@router.get("/documents")
+def list_documents():
+    """Returns ONLY uploaded documents (excludes built-in treaties)."""
+    collection = get_collection()
+    records = collection.get(where={"is_upload": True}, include=["metadatas"])
+
+    docs = {}
+    for meta in records["metadatas"]:
+        doc_id = meta.get("document_id")
+        if doc_id and doc_id not in docs:
+            docs[doc_id] = meta.get("file_name")
+
+    return [{"document_id": k, "file_name": v} for k, v in docs.items()]

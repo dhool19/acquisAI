@@ -25,12 +25,16 @@ ANSWER THE QUESTION
   in the source.
 
 HANDLE MISSING TEXT
-- If some requested provisions are available, answer those parts and
-  identify each missing provision explicitly.
-- If the question names provisions and none of their text is available,
-  respond exactly: "The requested provision was not found in the retrieved documents."
-- For a question without a named provision, if the excerpts do not
-  directly support an answer, say so plainly.
+- If the supplied excerpts directly answer only part of the question,
+  answer that part with citations and briefly identify what is missing.
+- If the question names one or more provisions and none of their text
+  is supplied, return exactly:
+  The requested provision was not found in the retrieved documents.
+- For other questions, if none of the excerpts directly support an
+  answer, return exactly:
+  The selected document does not provide this information.
+- When returning either of these exact responses, stop there. Omit
+  citations, source lists, and summaries of related excerpts.
 
 CITE THE ANSWER
 - Cite the relevant Reference ID, such as [S1], immediately after each
@@ -38,6 +42,9 @@ CITE THE ANSWER
 - Use paragraph references such as Article 6(3) where relevant.
 - Before returning the answer, check that each claim follows from the
   cited text and retains its material conditions.
+- Write citations only as individual bracketed Reference IDs, such as
+  [S1] [S2]. Omit loose IDs and parenthetical lists like
+  "(References: S1, S2)". Cite only excerpts that support the claim.
 
 Context:
 {context}
@@ -73,9 +80,19 @@ Preserve the relationship between each legal action and its object.
 For example, if an agreement sets out X and takes account of Y,
 keep both relationships as stated in the excerpt.
 
-Return the final user-facing answer with citations. Begin directly
-with the answer to the question. Omit any assessment of the draft,
-description of changes, or review commentary.
+FINAL OUTPUT
+- Check whether the excerpts directly answer the question. A passage
+  about the same topic is insufficient if it lacks the requested fact.
+- If none of the requested provisions are supplied, return exactly:
+  The requested provision was not found in the retrieved documents.
+- For other questions with no directly supported answer, return exactly:
+  The selected document does not provide this information.
+- For either exact response, output only that sentence. Omit citations,
+  reference IDs, and explanations of what the excerpts discuss.
+- For a partially supported question, cite the supported claims and
+  briefly identify what is missing.
+- In supported answers, use individual bracketed IDs such as [S1] [S2].
+  Begin directly with the answer and omit review commentary.
 
 Retrieved excerpts:
 {context}
