@@ -6,6 +6,8 @@ The platform combines semantic search, vector embeddings, and OpenAI-powered res
 
 Users can ask questions through a React frontend, while the FastAPI backend retrieves the most relevant document chunks from a vector database before generating a final AI response.
 
+![AcquisAI Interface](acquisa-ai-interface.png)
+
 # Features
 
 * Upload a text-based PDF and ask questions within that document.
